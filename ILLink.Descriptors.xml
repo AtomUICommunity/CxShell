@@ -1,0 +1,29 @@
+<linker>
+  <assembly fullname="Renci.SshNet">
+    <type fullname="Renci.SshNet.ShellStream">
+      <field name="_channel" />
+    </type>
+    <type fullname="Renci.SshNet.Channels.Channel">
+      <field name="_session" />
+      <property name="RemoteChannelNumber" />
+    </type>
+    <type fullname="Renci.SshNet.Channels.ChannelSession" preserve="all" />
+    <type fullname="Renci.SshNet.Session">
+      <event name="ChannelOpenReceived" />
+      <event name="ChannelDataReceived" />
+      <event name="ChannelEofReceived" />
+      <event name="ChannelCloseReceived" />
+      <method name="SendMessage" />
+    </type>
+    <type fullname="Renci.SshNet.ISession">
+      <event name="ChannelOpenReceived" />
+      <event name="ChannelDataReceived" />
+      <event name="ChannelEofReceived" />
+      <event name="ChannelCloseReceived" />
+      <method name="SendMessage" />
+    </type>
+    <type fullname="Renci.SshNet.MessageEventArgs`1">
+      <property name="Message" />
+    </type>
+  </assembly>
+</linker>

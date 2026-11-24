@@ -12,6 +12,7 @@ using AtomUI.Controls.Utils;
 using AtomUI.Desktop.Controls;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -1013,7 +1014,7 @@ public partial class SessionEditDialog : AtomUI.Desktop.Controls.Window
             Height = 228,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        setGrid.Columns.Add(new DataGridTextColumn { Binding = new Avalonia.Data.Binding(nameof(HighlightSet.DisplayName)), Width = new DataGridLength(620), CanUserResize = true });
+        setGrid.Columns.Add(new DataGridTextColumn { Binding = CompiledBinding.Create<HighlightSet, string>(static x => x.DisplayName), Width = new DataGridLength(620), CanUserResize = true });
 
         var ruleGrid = new DataGrid
         {
@@ -1027,10 +1028,10 @@ public partial class SessionEditDialog : AtomUI.Desktop.Controls.Window
             Height = 280,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        ruleGrid.Columns.Add(new DataGridCheckBoxColumn { Header = string.Empty, Binding = new Avalonia.Data.Binding(nameof(HighlightRule.IsEnabled)), Width = new DataGridLength(42), CanUserResize = true });
-        ruleGrid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Highlight.Keyword"), Binding = new Avalonia.Data.Binding(nameof(HighlightRule.Keyword)), Width = new DataGridLength(250), CanUserResize = true });
-        ruleGrid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Highlight.Preview"), Binding = new Avalonia.Data.Binding(nameof(HighlightRule.Preview)), Width = new DataGridLength(110), CanUserResize = true });
-        ruleGrid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Highlight.Description"), Binding = new Avalonia.Data.Binding(nameof(HighlightRule.Description)), Width = new DataGridLength(360), CanUserResize = true });
+        ruleGrid.Columns.Add(new DataGridCheckBoxColumn { Header = string.Empty, Binding = CompiledBinding.Create<HighlightRule, bool>(static x => x.IsEnabled), Width = new DataGridLength(42), CanUserResize = true });
+        ruleGrid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Highlight.Keyword"), Binding = CompiledBinding.Create<HighlightRule, string>(static x => x.Keyword), Width = new DataGridLength(250), CanUserResize = true });
+        ruleGrid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Highlight.Preview"), Binding = CompiledBinding.Create<HighlightRule, string>(static x => x.Preview), Width = new DataGridLength(110), CanUserResize = true });
+        ruleGrid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Highlight.Description"), Binding = CompiledBinding.Create<HighlightRule, string>(static x => x.Description), Width = new DataGridLength(360), CanUserResize = true });
 
         using var setGridSource = new DataGridSourceAdapter<HighlightSet>(vm.AppearanceHighlightSets);
         DataGridSourceAdapter<HighlightRule>? ruleGridSource = null;
@@ -1709,12 +1710,12 @@ public partial class SessionEditDialog : AtomUI.Desktop.Controls.Window
             CanUserSortColumns = true,
             Margin = new Thickness(20, 16, 20, 0)
         };
-        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Name"), Binding = new Avalonia.Data.Binding(nameof(ProxySettings.Name)), Width = new DataGridLength(230) });
-        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Type"), Binding = new Avalonia.Data.Binding(nameof(ProxySettings.TypeDisplay)), Width = new DataGridLength(120) });
-        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Host"), Binding = new Avalonia.Data.Binding(nameof(ProxySettings.Host)), Width = new DataGridLength(160) });
-        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Port"), Binding = new Avalonia.Data.Binding(nameof(ProxySettings.PortDisplay)), Width = new DataGridLength(80) });
-        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Username"), Binding = new Avalonia.Data.Binding(nameof(ProxySettings.Username)), Width = new DataGridLength(110) });
-        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.NextProxy"), Binding = new Avalonia.Data.Binding(nameof(ProxySettings.NextProxyDisplay)), Width = new DataGridLength(110) });
+        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Name"), Binding = CompiledBinding.Create<ProxySettings, string>(static x => x.Name), Width = new DataGridLength(230) });
+        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Type"), Binding = CompiledBinding.Create<ProxySettings, string>(static x => x.TypeDisplay), Width = new DataGridLength(120) });
+        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Host"), Binding = CompiledBinding.Create<ProxySettings, string>(static x => x.Host), Width = new DataGridLength(160) });
+        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Port"), Binding = CompiledBinding.Create<ProxySettings, string>(static x => x.PortDisplay), Width = new DataGridLength(80) });
+        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.Username"), Binding = CompiledBinding.Create<ProxySettings, string>(static x => x.Username), Width = new DataGridLength(110) });
+        grid.Columns.Add(new DataGridTextColumn { Header = T("Dialog.Proxy.NextProxy"), Binding = CompiledBinding.Create<ProxySettings, string>(static x => x.NextProxyDisplay), Width = new DataGridLength(110) });
         using var gridSource = new DataGridSourceAdapter<ProxySettings>(proxies);
         grid.ItemsSource = gridSource.Source;
         gridSource.ConfigureColumns(grid);

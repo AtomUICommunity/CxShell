@@ -72,8 +72,6 @@ public interface IAgentConversationHistoryStore
 /// </summary>
 internal static class LegacyAgentConversationHistoryReader
 {
-    private static readonly JsonSerializerOptions JsonOptions = AppJsonOptions.CamelCase;
-
     public static bool TryLoad(
         string filePath,
         out IReadOnlyList<AgentConversationHistoryRecord> conversations)
@@ -88,7 +86,7 @@ internal static class LegacyAgentConversationHistoryReader
             if (string.IsNullOrWhiteSpace(json))
                 return false;
 
-            var parsed = JsonSerializer.Deserialize<List<AgentConversationHistoryRecord>>(json, JsonOptions);
+            var parsed = JsonSerializer.Deserialize(json, AppCamelCaseJsonContext.Default.ListAgentConversationHistoryRecord);
             if (parsed == null)
                 return false;
 

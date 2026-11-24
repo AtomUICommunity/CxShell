@@ -4,6 +4,7 @@
              xmlns:antdicons="https://atomui.net/icons/antdesign"
              xmlns:md="clr-namespace:LiveMarkdown.Avalonia;assembly=LiveMarkdown.Avalonia"
              xmlns:vm="using:CxShell.ViewModels"
+             xmlns:views="using:CxShell.Views"
              x:Class="CxShell.Views.AgentPanelView"
              x:DataType="vm:AgentPanelViewModel">
     <UserControl.Styles>
@@ -184,7 +185,7 @@
                             <ItemsControl ItemsSource="{Binding FilteredConversationHistory}"
                                           IsVisible="{Binding HasFilteredConversationHistory}">
                                 <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="vm:AgentConversationHistoryViewModel">
+                                    <DataTemplate DataType="vm:AgentConversationHistoryViewModel" x:DataType="vm:AgentConversationHistoryViewModel">
                                         <Border Background="{atom:SharedTokenResource ColorBgLayout}"
                                                 BorderBrush="{atom:SharedTokenResource ColorBorderSecondary}"
                                                 BorderThickness="1"
@@ -217,10 +218,10 @@
                                                                   Foreground="{atom:SharedTokenResource ColorTextTertiary}"
                                                                   TextTrimming="CharacterEllipsis"/>
                                                     <atom:Button Grid.Column="1"
-                                                                 Content="{Binding $parent[UserControl].DataContext.HistoryOpenText, x:CompileBindings=False}"
+                                                                 Content="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).HistoryOpenText}"
                                                                  ButtonType="Text"
                                                                  Padding="5,1"
-                                                                 Command="{Binding $parent[UserControl].DataContext.OpenConversationCommand, x:CompileBindings=False}"
+                                                                 Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).OpenConversationCommand}"
                                                                  CommandParameter="{Binding}"/>
                                                     <atom:Button Grid.Column="2"
                                                                  Width="24"
@@ -228,8 +229,8 @@
                                                                  Padding="0"
                                                                  ButtonType="Text"
                                                                  Icon="{antdicons:AntDesignIconProvider Kind=DeleteOutlined}"
-                                                                 atom:ToolTip.Tip="{Binding $parent[UserControl].DataContext.HistoryDeleteText, x:CompileBindings=False}"
-                                                                 Command="{Binding $parent[UserControl].DataContext.DeleteConversationCommand, x:CompileBindings=False}"
+                                                                 atom:ToolTip.Tip="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).HistoryDeleteText}"
+                                                                 Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).DeleteConversationCommand}"
                                                                  CommandParameter="{Binding}"/>
                                                 </Grid>
                                             </Grid>
@@ -294,7 +295,7 @@
                     <ItemsControl ItemsSource="{Binding Messages}"
                                   IsVisible="{Binding HasMessages}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="vm:AgentPanelMessageViewModel">
+                            <DataTemplate DataType="vm:AgentPanelMessageViewModel" x:DataType="vm:AgentPanelMessageViewModel">
                                 <Border Classes="agent-panel-message"
                                         Classes.user="{Binding IsUser}"
                                         Classes.tool="{Binding IsTool}"
@@ -315,7 +316,7 @@
                                                          Content="{Binding ToolGroupDetailsButtonText}"
                                                          ButtonType="Text"
                                                          Padding="5,1"
-                                                         Command="{Binding $parent[UserControl].DataContext.ToggleToolGroupCommand, x:CompileBindings=False}"
+                                                         Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).ToggleToolGroupCommand}"
                                                          CommandParameter="{Binding}"/>
                                         </Grid>
                                         <Border IsVisible="{Binding IsToolGroupExpanded}"
@@ -326,7 +327,7 @@
                                                 Padding="6,5">
                                             <ItemsControl ItemsSource="{Binding ToolMessages}">
                                                 <ItemsControl.ItemTemplate>
-                                                    <DataTemplate DataType="vm:AgentPanelMessageViewModel">
+                                                    <DataTemplate DataType="vm:AgentPanelMessageViewModel" x:DataType="vm:AgentPanelMessageViewModel">
                                                         <StackPanel Spacing="4">
                                                             <Grid ColumnDefinitions="*,Auto,Auto"
                                                                   ColumnSpacing="8">
@@ -356,7 +357,7 @@
                                                                              Content="{Binding ToolDetailsButtonText}"
                                                                              ButtonType="Text"
                                                                              Padding="5,1"
-                                                                             Command="{Binding $parent[UserControl].DataContext.ToggleToolDetailsCommand, x:CompileBindings=False}"
+                                                                             Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).ToggleToolDetailsCommand}"
                                                                              CommandParameter="{Binding}"/>
                                                             </Grid>
                                                             <Border IsVisible="{Binding IsToolDetailsExpanded}"
@@ -412,12 +413,12 @@
                                                                     <atom:Button Content="{Binding ApproveText}"
                                                                                  ButtonType="Primary"
                                                                                  Padding="9,3"
-                                                                                 Command="{Binding $parent[UserControl].DataContext.ApproveToolCommand, x:CompileBindings=False}"
+                                                                                 Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).ApproveToolCommand}"
                                                                                  CommandParameter="{Binding ToolCallId}"/>
                                                                     <atom:Button Content="{Binding DenyText}"
                                                                                  ButtonType="Default"
                                                                                  Padding="9,3"
-                                                                                 Command="{Binding $parent[UserControl].DataContext.DenyToolCommand, x:CompileBindings=False}"
+                                                                                 Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).DenyToolCommand}"
                                                                                  CommandParameter="{Binding ToolCallId}"/>
                                                                 </StackPanel>
                                                             </StackPanel>
@@ -444,12 +445,12 @@
                                                                     <atom:Button Content="{Binding SubmitCredentialText}"
                                                                                  ButtonType="Primary"
                                                                                  Padding="9,3"
-                                                                                 Command="{Binding $parent[UserControl].DataContext.SubmitCredentialCommand, x:CompileBindings=False}"
+                                                                                 Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).SubmitCredentialCommand}"
                                                                                  CommandParameter="{Binding}"/>
                                                                     <atom:Button Content="{Binding DenyText}"
                                                                                  ButtonType="Default"
                                                                                  Padding="9,3"
-                                                                                 Command="{Binding $parent[UserControl].DataContext.DenyCredentialCommand, x:CompileBindings=False}"
+                                                                                 Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).DenyCredentialCommand}"
                                                                                  CommandParameter="{Binding}"/>
                                                                 </StackPanel>
                                                             </StackPanel>
@@ -492,7 +493,7 @@
                                                              Content="{Binding ToolDetailsButtonText}"
                                                              ButtonType="Text"
                                                              Padding="5,1"
-                                                             Command="{Binding $parent[UserControl].DataContext.ToggleToolDetailsCommand, x:CompileBindings=False}"
+                                                             Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).ToggleToolDetailsCommand}"
                                                              CommandParameter="{Binding}"/>
                                             </Grid>
                                             <Border IsVisible="{Binding IsToolDetailsExpanded}"
@@ -613,12 +614,12 @@
                                                 <atom:Button Content="{Binding ApproveText}"
                                                              ButtonType="Primary"
                                                              Padding="9,3"
-                                                             Command="{Binding $parent[UserControl].DataContext.ApproveToolCommand, x:CompileBindings=False}"
+                                                             Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).ApproveToolCommand}"
                                                              CommandParameter="{Binding ToolCallId}"/>
                                                 <atom:Button Content="{Binding DenyText}"
                                                              ButtonType="Default"
                                                              Padding="9,3"
-                                                             Command="{Binding $parent[UserControl].DataContext.DenyToolCommand, x:CompileBindings=False}"
+                                                             Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).DenyToolCommand}"
                                                              CommandParameter="{Binding ToolCallId}"/>
                                             </StackPanel>
                                         </StackPanel>
@@ -645,12 +646,12 @@
                                                 <atom:Button Content="{Binding SubmitCredentialText}"
                                                              ButtonType="Primary"
                                                              Padding="9,3"
-                                                             Command="{Binding $parent[UserControl].DataContext.SubmitCredentialCommand, x:CompileBindings=False}"
+                                                             Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).SubmitCredentialCommand}"
                                                              CommandParameter="{Binding}"/>
                                                 <atom:Button Content="{Binding DenyText}"
                                                              ButtonType="Default"
                                                              Padding="9,3"
-                                                             Command="{Binding $parent[UserControl].DataContext.DenyCredentialCommand, x:CompileBindings=False}"
+                                                             Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).DenyCredentialCommand}"
                                                              CommandParameter="{Binding}"/>
                                             </StackPanel>
                                         </StackPanel>
@@ -776,9 +777,9 @@
                                                          HorizontalAlignment="Right"
                                                          VerticalAlignment="Top"
                                                          Margin="2"
-                                                         Command="{Binding $parent[UserControl].DataContext.RemoveAttachmentCommand, x:CompileBindings=False}"
+                                                         Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).RemoveAttachmentCommand}"
                                                          CommandParameter="{Binding}"
-                                                         atom:ToolTip.Tip="{Binding $parent[UserControl].DataContext.RemoveAttachmentText, x:CompileBindings=False}"/>
+                                                         atom:ToolTip.Tip="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).RemoveAttachmentText}"/>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -813,7 +814,7 @@
                                                          Padding="0"
                                                          ButtonType="Text"
                                                          Icon="{antdicons:AntDesignIconProvider Kind=CloseOutlined}"
-                                                         Command="{Binding $parent[UserControl].DataContext.RemoveAnnotationCommand, x:CompileBindings=False}"
+                                                         Command="{Binding $parent[views:AgentPanelView].((vm:AgentPanelViewModel)DataContext).RemoveAnnotationCommand}"
                                                          CommandParameter="{Binding}"
                                                          atom:ToolTip.Tip="{Binding RemoveText}"/>
                                         </Grid>

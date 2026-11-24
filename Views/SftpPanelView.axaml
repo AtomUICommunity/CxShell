@@ -4,7 +4,9 @@
              xmlns:antdicons="https://atomui.net/icons/antdesign"
              xmlns:vm="using:CxShell.ViewModels"
              xmlns:models="using:CxShell.Models"
+             xmlns:views="using:CxShell.Views"
              x:Class="CxShell.Views.SftpPanelView"
+             x:Name="SftpPanelRoot"
              x:DataType="vm:SftpViewModel">
 
     <UserControl.Styles>
@@ -73,8 +75,8 @@
                                  Background="Transparent"
                                  BorderThickness="0"
                                  Icon="{antdicons:AntDesignIconProvider Kind=CloseOutlined}"
-                                 Command="{Binding $parent[UserControl].PanelCloseCommand, x:CompileBindings=False}"
-                                 IsVisible="{Binding $parent[UserControl].IsPanelCloseButtonVisible, x:CompileBindings=False}"
+                                 Command="{Binding $parent[views:SftpPanelView].PanelCloseCommand}"
+                                 IsVisible="{Binding $parent[views:SftpPanelView].IsPanelCloseButtonVisible}"
                                  VerticalAlignment="Center"
                                  HorizontalContentAlignment="Center"
                                  VerticalContentAlignment="Center"/>
@@ -311,7 +313,6 @@
                        HorizontalAlignment="Stretch"
                        VerticalAlignment="Stretch">
                 <atom:DataGrid x:Name="FileGrid"
-                                             x:CompileBindings="False"
                                Classes="sftp-file-grid"
                                Focusable="True"
                                AutoGenerateColumns="False"
@@ -326,12 +327,12 @@
                                PointerMoved="OnFileGridPointerMoved"
                                PointerReleased="OnFileGridPointerReleased">
                     <atom:DataGrid.Columns>
-                        <atom:DataGridTemplateColumn Header="{Binding NameText}"
+                        <atom:DataGridTemplateColumn Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).NameText}"
                                                      Width="1*"
                                                      MinWidth="100"
                                                      CanUserResize="True">
                             <atom:DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate DataType="models:SftpFileItem">
+                                <DataTemplate DataType="models:SftpFileItem" x:DataType="models:SftpFileItem">
                                     <Grid ColumnDefinitions="Auto,*">
                                         <TextBlock Grid.Column="0"
                                                    Text="{Binding Icon}"
@@ -360,12 +361,14 @@
                                 </DataTemplate>
                             </atom:DataGridTemplateColumn.CellTemplate>
                         </atom:DataGridTemplateColumn>
-                        <atom:DataGridTextColumn Header="{Binding SizeText}"
+                        <atom:DataGridTextColumn x:DataType="models:SftpFileItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).SizeText}"
                                                  Binding="{Binding SizeDisplay}"
                                                  Width="0.8*"
                                                  MinWidth="82"
                                                  CanUserResize="True"/>
-                        <atom:DataGridTextColumn Header="{Binding ModifiedText}"
+                        <atom:DataGridTextColumn x:DataType="models:SftpFileItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).ModifiedText}"
                                                  Binding="{Binding DateDisplay}"
                                                  Width="*"
                                                  MinWidth="118"
@@ -417,7 +420,6 @@
                 </Grid>
 
                 <atom:DataGrid x:Name="TransferGrid"
-                                             x:CompileBindings="False"
                                Grid.Row="1"
                                Classes="sftp-transfer-grid"
                                Height="176"
@@ -433,23 +435,26 @@
                                HeadersVisibility="Column"
                                IsVisible="{Binding IsTransferPanelExpanded}">
                     <atom:DataGrid.Columns>
-                        <atom:DataGridTextColumn Header="{Binding TransferTypeText}"
+                        <atom:DataGridTextColumn x:DataType="vm:SftpTransferTaskItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferTypeText}"
                                                  Binding="{Binding DirectionText}"
                                                  Width="64"
                                                  MinWidth="58"/>
-                        <atom:DataGridTextColumn Header="{Binding TransferFileText}"
+                        <atom:DataGridTextColumn x:DataType="vm:SftpTransferTaskItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferFileText}"
                                                  Binding="{Binding FileName}"
                                                  Width="140"
                                                  MinWidth="100"/>
-                        <atom:DataGridTextColumn Header="{Binding SizeText}"
+                        <atom:DataGridTextColumn x:DataType="vm:SftpTransferTaskItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).SizeText}"
                                                  Binding="{Binding SizeText}"
                                                  Width="150"
                                                  MinWidth="120"/>
-                        <atom:DataGridTemplateColumn Header="{Binding TransferProgressText}"
+                        <atom:DataGridTemplateColumn Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferProgressText}"
                                                      Width="180"
                                                      MinWidth="150">
                             <atom:DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate DataType="vm:SftpTransferTaskItem">
+                                <DataTemplate DataType="vm:SftpTransferTaskItem" x:DataType="vm:SftpTransferTaskItem">
                                     <Grid ColumnDefinitions="*,46"
                                           ColumnSpacing="6"
                                           VerticalAlignment="Center">
@@ -470,23 +475,26 @@
                                 </DataTemplate>
                             </atom:DataGridTemplateColumn.CellTemplate>
                         </atom:DataGridTemplateColumn>
-                        <atom:DataGridTextColumn Header="{Binding TransferSpeedText}"
+                        <atom:DataGridTextColumn x:DataType="vm:SftpTransferTaskItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferSpeedText}"
                                                  Binding="{Binding SpeedText}"
                                                  Width="90"
                                                  MinWidth="78"/>
-                        <atom:DataGridTextColumn Header="{Binding TransferRemainingText}"
+                        <atom:DataGridTextColumn x:DataType="vm:SftpTransferTaskItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferRemainingText}"
                                                  Binding="{Binding RemainingText}"
                                                  Width="88"
                                                  MinWidth="78"/>
-                        <atom:DataGridTextColumn Header="{Binding TransferTargetText}"
+                        <atom:DataGridTextColumn x:DataType="vm:SftpTransferTaskItem"
+                                                 Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferTargetText}"
                                                  Binding="{Binding TargetPath}"
                                                  Width="210"
                                                  MinWidth="140"/>
-                        <atom:DataGridTemplateColumn Header="{Binding TransferStatusText}"
+                        <atom:DataGridTemplateColumn Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferStatusText}"
                                                      Width="80"
                                                      MinWidth="72">
                             <atom:DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate DataType="vm:SftpTransferTaskItem">
+                                <DataTemplate DataType="vm:SftpTransferTaskItem" x:DataType="vm:SftpTransferTaskItem">
                                     <TextBlock Text="{Binding StatusText}"
                                                FontSize="11"
                                                VerticalAlignment="Center"
@@ -494,11 +502,11 @@
                                 </DataTemplate>
                             </atom:DataGridTemplateColumn.CellTemplate>
                         </atom:DataGridTemplateColumn>
-                        <atom:DataGridTemplateColumn Header="{Binding TransferOperationText}"
+                        <atom:DataGridTemplateColumn Header="{Binding #SftpPanelRoot.((vm:SftpViewModel)DataContext).TransferOperationText}"
                                                      Width="76"
                                                      MinWidth="70">
                             <atom:DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate DataType="vm:SftpTransferTaskItem">
+                                <DataTemplate DataType="vm:SftpTransferTaskItem" x:DataType="vm:SftpTransferTaskItem">
                                     <StackPanel Orientation="Horizontal"
                                                 Spacing="2"
                                                 VerticalAlignment="Center">
@@ -506,27 +514,27 @@
                                                      Padding="6,1"
                                                      ButtonType="Text"
                                                      IsVisible="{Binding CanCancel}"
-                                                     Command="{Binding $parent[UserControl].DataContext.CancelTransferCommand, x:CompileBindings=False}"
+                                                     Command="{Binding $parent[views:SftpPanelView].((vm:SftpViewModel)DataContext).CancelTransferCommand}"
                                                      CommandParameter="{Binding}">
-                                            <TextBlock Text="{Binding $parent[UserControl].DataContext.CancelTransferText, x:CompileBindings=False}"
+                                            <TextBlock Text="{Binding $parent[views:SftpPanelView].((vm:SftpViewModel)DataContext).CancelTransferText}"
                                                        FontSize="10"/>
                                         </atom:Button>
                                         <atom:Button Height="23"
                                                      Padding="6,1"
                                                      ButtonType="Text"
                                                      IsVisible="{Binding CanRetry}"
-                                                     Command="{Binding $parent[UserControl].DataContext.RetryTransferCommand, x:CompileBindings=False}"
+                                                     Command="{Binding $parent[views:SftpPanelView].((vm:SftpViewModel)DataContext).RetryTransferCommand}"
                                                      CommandParameter="{Binding}">
-                                            <TextBlock Text="{Binding $parent[UserControl].DataContext.RetryTransferText, x:CompileBindings=False}"
+                                            <TextBlock Text="{Binding $parent[views:SftpPanelView].((vm:SftpViewModel)DataContext).RetryTransferText}"
                                                        FontSize="10"/>
                                         </atom:Button>
                                         <atom:Button Height="23"
                                                      Padding="6,1"
                                                      ButtonType="Text"
                                                      IsVisible="{Binding CanRemove}"
-                                                     Command="{Binding $parent[UserControl].DataContext.RemoveTransferCommand, x:CompileBindings=False}"
+                                                     Command="{Binding $parent[views:SftpPanelView].((vm:SftpViewModel)DataContext).RemoveTransferCommand}"
                                                      CommandParameter="{Binding}">
-                                            <TextBlock Text="{Binding $parent[UserControl].DataContext.RemoveTransferText, x:CompileBindings=False}"
+                                            <TextBlock Text="{Binding $parent[views:SftpPanelView].((vm:SftpViewModel)DataContext).RemoveTransferText}"
                                                        FontSize="10"/>
                                         </atom:Button>
                                     </StackPanel>

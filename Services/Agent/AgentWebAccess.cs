@@ -14,6 +14,10 @@ public sealed record AgentWebSearchItem(
     string Url,
     string Snippet);
 
+public sealed record AgentWebSearchPayload(
+    string Query,
+    IReadOnlyList<AgentWebSearchItem> Results);
+
 public sealed record AgentWebResult(
     bool Success,
     string Content,
@@ -81,11 +85,9 @@ public sealed class AgentWebAccess
             var items = ParseSearchResults(body, settings.MaxResults);
             return new(
                 true,
-                JsonSerializer.Serialize(new
-                {
-                    query = query.Trim(),
-                    results = items
-                }),
+                JsonSerializer.Serialize(
+                    new AgentWebSearchPayload(query.Trim(), items),
+                    AppCamelCaseJsonContext.Default.AgentWebSearchPayload),
                 endpoint.ToString());
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

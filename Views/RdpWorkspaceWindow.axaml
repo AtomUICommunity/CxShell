@@ -127,8 +127,9 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="views:RdpWorkspaceTabItem">
-                    <views:RdpView DataContext="{Binding Tab.Rdp, x:CompileBindings=False}"
-                                   IsVisible="{Binding IsSelected}"/>
+                    <Panel IsVisible="{Binding IsSelected}">
+                        <views:RdpView DataContext="{Binding Tab.Rdp}"/>
+                    </Panel>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

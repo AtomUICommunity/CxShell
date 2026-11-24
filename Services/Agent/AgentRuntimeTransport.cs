@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
 
@@ -31,8 +32,6 @@ public interface IAgentRuntimeRequestCancellationTransport
 /// </summary>
 public sealed class InProcessAgentRuntimeTransport : IAgentRuntimeTransport, IAgentRuntimeEventTransport
 {
-    private static readonly JsonSerializerOptions JsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
-
     private readonly AgentRuntimeJsonEndpoint _endpoint;
     private readonly IAgentRuntimeHost _host;
 
@@ -62,7 +61,7 @@ public sealed class InProcessAgentRuntimeTransport : IAgentRuntimeTransport, IAg
     private static JsonElement? SerializePayload(object? payload)
         => payload == null
             ? null
-            : JsonSerializer.SerializeToElement(payload, JsonOptions);
+            : AppJsonOptions.SerializeCamelCaseToElement(payload);
 }
 
 public interface IAgentRuntimeFrameEndpoint
@@ -381,9 +380,12 @@ public sealed class AgentRuntimeStreamSession : IAgentRuntimeStreamSession
                 "runtime",
                 string.Empty,
                 "runtime",
-                JsonSerializer.SerializeToElement(new { droppedEvents = dropped }, JsonOptions));
+                JsonSerializer.SerializeToElement(
+                    new JsonObject { ["droppedEvents"] = dropped },
+                    AppCamelCaseJsonContext.Default.JsonObject));
             if (!_controlChannel.Writer.TryWrite(new(
-                    AgentRuntimeFrameCodec.Encode(JsonSerializer.Serialize(overflow, JsonOptions)),
+                    AgentRuntimeFrameCodec.Encode(
+                        JsonSerializer.Serialize(overflow, AppCamelCaseJsonContext.Default.AgentRuntimeEventEnvelope)),
                     true,
                     true)))
             {
@@ -420,8 +422,6 @@ public sealed class AgentRuntimeStreamSession : IAgentRuntimeStreamSession
         }
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
-
     private static string SerializeDefaultEvent(AgentRuntimeModuleEvent @event)
     {
         ArgumentNullException.ThrowIfNull(@event);
@@ -433,8 +433,8 @@ public sealed class AgentRuntimeStreamSession : IAgentRuntimeStreamSession
             @event.Method,
             @event.Payload == null
                 ? null
-                : JsonSerializer.SerializeToElement(@event.Payload, JsonOptions));
-        return JsonSerializer.Serialize(envelope, JsonOptions);
+                : AppJsonOptions.SerializeCamelCaseToElement(@event.Payload));
+        return JsonSerializer.Serialize(envelope, AppCamelCaseJsonContext.Default.AgentRuntimeEventEnvelope);
     }
 }
 

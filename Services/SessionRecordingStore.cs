@@ -11,7 +11,6 @@ public sealed class SessionRecordingStore
     private readonly string _storageDirectory;
     private readonly SqliteAppDataStore _metadataStore;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly JsonSerializerOptions _jsonOptions = AppJsonOptions.Indented;
 
     public static SessionRecordingStore Shared { get; } = new(
         Path.Combine(SessionStorageService.GetStorageDirectory(), "recordings"),
@@ -30,7 +29,7 @@ public sealed class SessionRecordingStore
         try
         {
             Directory.CreateDirectory(_storageDirectory);
-            var json = JsonSerializer.Serialize(recording, _jsonOptions);
+            var json = JsonSerializer.Serialize(recording, AppIndentedJsonContext.Default.SessionRecording);
             _metadataStore.Write("session_recordings", recording.Id.ToString("N"), json);
             SqliteAppDataStore.ArchiveLegacyFile(GetMetadataPath(recording.Id));
         }
@@ -203,7 +202,7 @@ public sealed class SessionRecordingStore
     {
         try
         {
-            return JsonSerializer.Deserialize<SessionRecording>(json, AppJsonOptions.Default);
+            return JsonSerializer.Deserialize(json, AppJsonContext.Default.SessionRecording);
         }
         catch (JsonException)
         {

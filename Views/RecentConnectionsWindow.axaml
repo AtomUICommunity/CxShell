@@ -4,6 +4,7 @@
         xmlns:antdicons="https://atomui.net/icons/antdesign"
         xmlns:vm="using:CxShell.ViewModels"
         x:Class="CxShell.Views.RecentConnectionsWindow"
+        x:Name="RecentConnectionsRoot"
         x:DataType="vm:RecentConnectionsViewModel"
         Title="{Binding TitleText}"
         Icon="/Assets/CxShellLogo.png"
@@ -44,7 +45,6 @@
 
         <Grid Grid.Row="1" Margin="18,14">
             <atom:DataGrid x:Name="RecentConnectionsGrid"
-                                         x:CompileBindings="False"
                            AutoGenerateColumns="False"
                            IsReadOnly="True"
                            SelectionMode="Single"
@@ -57,11 +57,11 @@
                            DoubleTapped="OnRecentConnectionDoubleTapped"
                            KeyDown="OnRecentConnectionsKeyDown">
                 <atom:DataGrid.Columns>
-                    <atom:DataGridTemplateColumn Header="{Binding ColumnSessionText}"
+                    <atom:DataGridTemplateColumn Header="{Binding #RecentConnectionsRoot.((vm:RecentConnectionsViewModel)DataContext).ColumnSessionText}"
                                                  Width="220"
                                                  MinWidth="150">
                         <atom:DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate DataType="vm:RecentSessionItemViewModel">
+                            <DataTemplate DataType="vm:RecentSessionItemViewModel" x:DataType="vm:RecentSessionItemViewModel">
                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                     <atom:IconPresenter Icon="{Binding Icon}"
                                                         Width="16"
@@ -76,14 +76,17 @@
                             </DataTemplate>
                         </atom:DataGridTemplateColumn.CellTemplate>
                     </atom:DataGridTemplateColumn>
-                    <atom:DataGridTextColumn Header="{Binding ColumnEndpointText}"
+                    <atom:DataGridTextColumn x:DataType="vm:RecentSessionItemViewModel"
+                                             Header="{Binding #RecentConnectionsRoot.((vm:RecentConnectionsViewModel)DataContext).ColumnEndpointText}"
                                              Binding="{Binding Endpoint}"
                                              Width="1*"
                                              MinWidth="220"/>
-                    <atom:DataGridTextColumn Header="{Binding ColumnProtocolText}"
+                    <atom:DataGridTextColumn x:DataType="vm:RecentSessionItemViewModel"
+                                             Header="{Binding #RecentConnectionsRoot.((vm:RecentConnectionsViewModel)DataContext).ColumnProtocolText}"
                                              Binding="{Binding ProtocolText}"
                                              Width="100"/>
-                    <atom:DataGridTextColumn Header="{Binding ColumnTimeText}"
+                    <atom:DataGridTextColumn x:DataType="vm:RecentSessionItemViewModel"
+                                             Header="{Binding #RecentConnectionsRoot.((vm:RecentConnectionsViewModel)DataContext).ColumnTimeText}"
                                              Binding="{Binding ConnectedText}"
                                              Width="150"/>
                 </atom:DataGrid.Columns>

@@ -5,6 +5,7 @@
         xmlns:controls="using:CxShell.Controls"
         xmlns:vm="using:CxShell.ViewModels"
         x:Class="CxShell.Views.SessionRecordingWindow"
+        x:Name="RecordingWindowRoot"
         x:DataType="vm:SessionRecordingViewModel"
         Title="{Binding TitleText}"
         Width="1120"
@@ -64,7 +65,6 @@
                     </Border>
                     <Grid Grid.Row="1">
                         <atom:DataGrid x:Name="RecordingGrid"
-                                       x:CompileBindings="False"
                                        AutoGenerateColumns="False"
                                        IsReadOnly="True"
                                        SelectionMode="Extended"
@@ -75,13 +75,16 @@
                                        IsVisible="{Binding HasRecordings}">
                             <atom:DataGrid.Columns>
                                 <atom:DataGridSelectionColumn Width="36"/>
-                                <atom:DataGridTextColumn Header="{Binding ColumnSessionText}"
+                                <atom:DataGridTextColumn x:DataType="vm:SessionRecordingItemViewModel"
+                                                         Header="{Binding #RecordingWindowRoot.((vm:SessionRecordingViewModel)DataContext).ColumnSessionText}"
                                                          Binding="{Binding Label}"
                                                          Width="130"/>
-                                <atom:DataGridTextColumn Header="{Binding ColumnStartedText}"
+                                <atom:DataGridTextColumn x:DataType="vm:SessionRecordingItemViewModel"
+                                                         Header="{Binding #RecordingWindowRoot.((vm:SessionRecordingViewModel)DataContext).ColumnStartedText}"
                                                          Binding="{Binding StartedText}"
                                                          Width="145"/>
-                                <atom:DataGridTextColumn Header="{Binding ColumnDurationText}"
+                                <atom:DataGridTextColumn x:DataType="vm:SessionRecordingItemViewModel"
+                                                         Header="{Binding #RecordingWindowRoot.((vm:SessionRecordingViewModel)DataContext).ColumnDurationText}"
                                                          Binding="{Binding DurationText}"
                                                          Width="72"/>
                             </atom:DataGrid.Columns>

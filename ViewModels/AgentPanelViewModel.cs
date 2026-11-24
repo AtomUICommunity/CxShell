@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using AtomUI.Controls;
 using AtomUI.Controls.Primitives;
@@ -40,8 +41,6 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         "session is selected, do not assume remote state; Agent mode may use list_saved_sessions " +
         "and open_session to establish a saved SSH connection before attempting terminal " +
         "operations.";
-
-    private static readonly JsonSerializerOptions RuntimeJsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
 
     private readonly IAgentRuntimeClient _runtimeClient;
     private readonly IAgentRuntimeStatusSource? _runtimeStatusSource;
@@ -721,7 +720,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             result = await _runtimeClient.SendResultAsync<AgentRuntimeRunListResult>(
                     AgentRuntimeMethodNames.RunList,
-                    new { limit = AgentRunCoordinator.MaximumRetainedRuns },
+                    new JsonObject { ["limit"] = AgentRunCoordinator.MaximumRetainedRuns },
                     requestId: $"agent-panel-history-{Guid.NewGuid():N}")
                 .ConfigureAwait(false);
         }
@@ -1357,10 +1356,10 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunEventsResult>(
                     AgentRuntimeMethodNames.RunEvents,
-                    new
+                    new JsonObject
                     {
-                        runId = run.RunId,
-                        limit = AgentRunCoordinator.MaximumEventReadLimit
+                        ["runId"] = run.RunId,
+                        ["limit"] = AgentRunCoordinator.MaximumEventReadLimit
                     },
                     requestId: $"agent-panel-history-details-{Guid.NewGuid():N}")
                 .ConfigureAwait(false);
@@ -1439,7 +1438,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunResumeResult>(
                     AgentRuntimeMethodNames.RunResume,
-                    new { runId = run.RunId },
+                    new JsonObject { ["runId"] = run.RunId },
                     requestId: $"agent-panel-resume-{Guid.NewGuid():N}")
                 .ConfigureAwait(false);
             if (!result.Resumed)
@@ -1657,16 +1656,16 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunResult>(
                     AgentRuntimeMethodNames.Run,
-                    new
+                    new JsonObject
                     {
-                        runId,
-                        sessionId = runSessionId.ToString("D"),
-                        mode = SelectedChatMode.ToString().ToLowerInvariant(),
-                        model = SelectedModel,
-                        reasoningEffort = SelectedReasoningEffort.ToString().ToLowerInvariant(),
-                        permissionMode = SelectedPermissionMode,
-                        messages = requestMessages,
-                        timeoutMs = (int)timeout.TotalMilliseconds
+                        ["runId"] = runId,
+                        ["sessionId"] = runSessionId.ToString("D"),
+                        ["mode"] = SelectedChatMode.ToString().ToLowerInvariant(),
+                        ["model"] = SelectedModel,
+                        ["reasoningEffort"] = SelectedReasoningEffort.ToString().ToLowerInvariant(),
+                        ["permissionMode"] = SelectedPermissionMode,
+                        ["messages"] = JsonSerializer.SerializeToNode(requestMessages, AppCamelCaseJsonContext.Default.ListAgentChatMessage),
+                        ["timeoutMs"] = (int)timeout.TotalMilliseconds
                     },
                     requestId: $"agent-panel-start-{Guid.NewGuid():N}");
             if (!result.Started)
@@ -1723,10 +1722,10 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunAppendResult>(
                     AgentRuntimeMethodNames.RunAppend,
-                    new
+                    new JsonObject
                     {
-                        runId,
-                        messages = new[] { userMessage }
+                        ["runId"] = runId,
+                        ["messages"] = JsonSerializer.SerializeToNode(new[] { userMessage }, AppCamelCaseJsonContext.Default.AgentChatMessageArray)
                     },
                     requestId: $"agent-panel-append-{Guid.NewGuid():N}");
 
@@ -1778,7 +1777,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunStatusResult>(
                     AgentRuntimeMethodNames.RunStatus,
-                    new { runId },
+                    new JsonObject { ["runId"] = runId },
                     requestId: $"agent-panel-focus-{Guid.NewGuid():N}");
 
             if (!result.Found || result.Run == null || !IsActiveRun(result.Run))
@@ -1832,7 +1831,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunStopResult>(
                     AgentRuntimeMethodNames.RunStop,
-                    new { runId },
+                    new JsonObject { ["runId"] = runId },
                     requestId: $"agent-panel-background-stop-{Guid.NewGuid():N}");
             StatusText = result.Requested ? StoppingText : result.Error ?? ErrorText;
         }
@@ -1862,7 +1861,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeCancelResult>(
                     AgentRuntimeMethodNames.Cancel,
-                    new { runId },
+                    new JsonObject { ["runId"] = runId },
                     requestId: $"agent-panel-background-cancel-{Guid.NewGuid():N}");
             StatusText = result.Cancelled ? CancellingText : result.Error ?? ErrorText;
         }
@@ -1891,7 +1890,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunStopResult>(
                     AgentRuntimeMethodNames.RunStop,
-                    new { runId },
+                    new JsonObject { ["runId"] = runId },
                     requestId: $"agent-panel-stop-{Guid.NewGuid():N}");
 
             if (!string.Equals(_activeRunId, runId, StringComparison.Ordinal))
@@ -1935,7 +1934,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeCancelResult>(
                     AgentRuntimeMethodNames.Cancel,
-                    new { runId },
+                    new JsonObject { ["runId"] = runId },
                     requestId: $"agent-panel-cancel-{Guid.NewGuid():N}");
 
             if (!string.Equals(_activeRunId, runId, StringComparison.Ordinal))
@@ -1977,7 +1976,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         AgentRuntimeStreamEnvelope? stream;
         try
         {
-            stream = payload.Deserialize<AgentRuntimeStreamEnvelope>(RuntimeJsonOptions);
+            stream = payload.Deserialize(AppCamelCaseJsonContext.Default.AgentRuntimeStreamEnvelope);
         }
         catch (JsonException)
         {
@@ -2124,11 +2123,11 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
             {
                 var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunEventsResult>(
                         AgentRuntimeMethodNames.RunEvents,
-                        new
+                        new JsonObject
                         {
-                            runId,
-                            afterSequence = cursor,
-                            limit = AgentRunCoordinator.MaximumEventReadLimit
+                            ["runId"] = runId,
+                            ["afterSequence"] = cursor,
+                            ["limit"] = AgentRunCoordinator.MaximumEventReadLimit
                         },
                         requestId: $"agent-panel-events-{Guid.NewGuid():N}")
                     .ConfigureAwait(false);
@@ -2527,7 +2526,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunApprovalResult>(
                     AgentRuntimeMethodNames.RunApprove,
-                    new { runId = _activeRunId, toolCallId },
+                    new JsonObject { ["runId"] = _activeRunId, ["toolCallId"] = toolCallId },
                     requestId: $"agent-panel-approve-{Guid.NewGuid():N}");
             if (_toolMessages.TryGetValue(toolCallId, out var message))
             {
@@ -2552,7 +2551,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunApprovalResult>(
                     AgentRuntimeMethodNames.RunDeny,
-                    new { runId = _activeRunId, toolCallId },
+                    new JsonObject { ["runId"] = _activeRunId, ["toolCallId"] = toolCallId },
                     requestId: $"agent-panel-deny-{Guid.NewGuid():N}");
             if (_toolMessages.TryGetValue(toolCallId, out var message))
             {
@@ -2584,12 +2583,12 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunCredentialResult>(
                     AgentRuntimeMethodNames.RunCredential,
-                    new
+                    new JsonObject
                     {
-                        runId = _activeRunId,
-                        credentialRequestId = message.CredentialRequestId,
-                        value,
-                        rememberForRun = message.RememberCredential
+                        ["runId"] = _activeRunId,
+                        ["credentialRequestId"] = message.CredentialRequestId,
+                        ["value"] = value,
+                        ["rememberForRun"] = message.RememberCredential
                     },
                     requestId: $"agent-panel-credential-{Guid.NewGuid():N}");
             message.ClearCredentialValue();
@@ -2624,10 +2623,10 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             var result = await _runtimeClient.SendResultAsync<AgentRuntimeRunCredentialResult>(
                     AgentRuntimeMethodNames.RunCredentialDeny,
-                    new
+                    new JsonObject
                     {
-                        runId = _activeRunId,
-                        credentialRequestId = message.CredentialRequestId
+                        ["runId"] = _activeRunId,
+                        ["credentialRequestId"] = message.CredentialRequestId
                     },
                     requestId: $"agent-panel-credential-deny-{Guid.NewGuid():N}");
             message.ClearCredentialValue();
@@ -3245,7 +3244,7 @@ public sealed partial class AgentPanelViewModel : ObservableObject, IDisposable
         {
             _ = _runtimeClient.SendAsync(
                 AgentRuntimeMethodNames.Cancel,
-                new { runId = _activeRunId },
+                new JsonObject { ["runId"] = _activeRunId },
                 requestId: $"agent-panel-dispose-{Guid.NewGuid():N}");
         }
         _activeRunId = null;

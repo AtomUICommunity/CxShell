@@ -364,8 +364,8 @@
         <Style Selector="atom|TabStrip.session-tab-strip /template/ ItemsPresenter#PART_ItemsPresenter StackPanel">
             <Setter Property="Spacing" Value="0"/>
         </Style>
-        <Style Selector="atom|TabStrip.session-tab-strip atom|TabStripItem">
-            <Setter Property="Background" Value="{Binding TabBackgroundBrush, x:CompileBindings=False}"/>
+        <Style Selector="atom|TabStrip.session-tab-strip atom|TabStripItem" x:DataType="vm:TerminalTabViewModel">
+            <Setter Property="Background" Value="{Binding TabBackgroundBrush}"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
             <Style Selector="^ /template/ Border#Frame">
@@ -403,7 +403,7 @@
     </atom:Window.Styles>
 
     <atom:Window.Resources>
-        <DataTemplate x:Key="QuickSessionTabTemplate" DataType="models:SessionInfo">
+        <DataTemplate x:Key="QuickSessionTabTemplate" DataType="models:SessionInfo" x:DataType="models:SessionInfo">
             <StackPanel Orientation="Horizontal"
                         Spacing="6"
                         PointerPressed="OnQuickSessionTagPointerPressed"
@@ -420,7 +420,7 @@
                            VerticalAlignment="Center"/>
             </StackPanel>
         </DataTemplate>
-        <DataTemplate x:Key="TabHeaderTemplate" DataType="vm:TerminalTabViewModel">
+        <DataTemplate x:Key="TabHeaderTemplate" DataType="vm:TerminalTabViewModel" x:DataType="vm:TerminalTabViewModel">
             <Border MinWidth="72"
                     MaxWidth="220"
                     Padding="8,0,0,0"
@@ -449,7 +449,7 @@
             </Border>
         </DataTemplate>
 
-        <DataTemplate x:Key="ArrangedTabPaneTemplate" DataType="vm:TerminalTabGroupViewModel">
+        <DataTemplate x:Key="ArrangedTabPaneTemplate" DataType="vm:TerminalTabGroupViewModel" x:DataType="vm:TerminalTabGroupViewModel">
             <Border Margin="1"
                     Background="{atom:SharedTokenResource ColorBgContainer}"
                     BorderBrush="Transparent"
@@ -499,16 +499,16 @@
                                 </DockPanel>
                             </Border>
                             <views:TerminalView Grid.Row="1"
-                                                DataContext="{Binding SelectedTab.Terminal, x:CompileBindings=False}"/>
+                                                DataContext="{Binding SelectedTab.Terminal}"/>
                         </Grid>
                         <Grid IsVisible="{Binding IsSelectedVncSession}">
-                            <views:VncView DataContext="{Binding SelectedTab.Vnc, x:CompileBindings=False}"/>
+                            <views:VncView DataContext="{Binding SelectedTab.Vnc}"/>
                         </Grid>
                         <Grid IsVisible="{Binding IsSelectedRdpSession}">
-                            <views:RdpView DataContext="{Binding SelectedTab.Rdp, x:CompileBindings=False}"/>
+                            <views:RdpView DataContext="{Binding SelectedTab.Rdp}"/>
                         </Grid>
                         <Grid IsVisible="{Binding IsSelectedFileTransferSession}">
-                            <views:SftpPanelView DataContext="{Binding SelectedTab.FileTransfer, x:CompileBindings=False}"/>
+                            <views:SftpPanelView DataContext="{Binding SelectedTab.FileTransfer}"/>
                         </Grid>
                     </Grid>
                 </Grid>
@@ -845,7 +845,7 @@
                                           DoubleTapped="OnRecentSessionsDoubleTapped"
                                           KeyDown="OnRecentSessionsKeyDown">
                                 <atom:ListBox.ItemTemplate>
-                                    <DataTemplate DataType="vm:RecentSessionItemViewModel">
+                                    <DataTemplate DataType="vm:RecentSessionItemViewModel" x:DataType="vm:RecentSessionItemViewModel">
                                         <Grid ColumnDefinitions="Auto,*,Auto,118,Auto"
                                               ColumnSpacing="12"
                                               MinHeight="44">
@@ -988,7 +988,7 @@
                                 </Border>
                                 <views:TerminalView x:Name="ActiveTerminalView"
                                                     Grid.Row="1"
-                                                    DataContext="{Binding SelectedTab.Terminal, x:CompileBindings=False}"/>
+                                                    DataContext="{Binding SelectedTab.Terminal}"/>
                             </Grid>
                             <views:VncView DataContext="{Binding SelectedTab.Vnc}"
                                            IsVisible="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).IsSelectedVncSession}"/>
@@ -1069,7 +1069,7 @@
                                       x:Name="AgentPanelHost"
                                       HorizontalAlignment="Stretch"
                                       IsVisible="False"
-                                      DataContext="{Binding AgentPanel, x:CompileBindings=False}"/>
+                                      DataContext="{Binding AgentPanel}"/>
             </Grid>
 
         </Grid>

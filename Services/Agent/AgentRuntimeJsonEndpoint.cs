@@ -10,8 +10,6 @@ namespace CxShell.Services.Agent;
 /// </summary>
 public sealed class AgentRuntimeJsonEndpoint
 {
-    private static readonly JsonSerializerOptions JsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
-
     private readonly IAgentRuntimeHost _host;
 
     public AgentRuntimeJsonEndpoint(IAgentRuntimeHost host)
@@ -46,7 +44,7 @@ public sealed class AgentRuntimeJsonEndpoint
                 ReadString(root, "method") ?? string.Empty,
                 ReadParameters(root));
             var response = await _host.DispatchAsync(request, cancellationToken).ConfigureAwait(false);
-            return JsonSerializer.Serialize(response, JsonOptions);
+            return JsonSerializer.Serialize(response, AppCamelCaseJsonContext.Default.AgentRuntimeResponse);
         }
         catch (JsonException)
         {
@@ -98,7 +96,7 @@ public sealed class AgentRuntimeJsonEndpoint
                 ErrorCode = errorCode,
                 Error = error
             },
-            JsonOptions);
+            AppCamelCaseJsonContext.Default.AgentRuntimeResponse);
 
     private static string TrimException(Exception exception)
     {

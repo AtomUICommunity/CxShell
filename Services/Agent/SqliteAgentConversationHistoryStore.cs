@@ -20,8 +20,6 @@ public sealed class SqliteAgentConversationHistoryStore : IAgentConversationHist
         IReadOnlyList<AgentChatMessage>? ContextMessages,
         IReadOnlyList<AgentConversationMessageRecord>? Messages);
 
-    private static readonly JsonSerializerOptions JsonOptions = AppJsonOptions.CamelCase;
-
     private readonly object _gate = new();
     private readonly string _filePath;
     private readonly string _legacyFilePath;
@@ -286,7 +284,7 @@ public sealed class SqliteAgentConversationHistoryStore : IAgentConversationHist
         var payload = new ConversationPayload(
             conversation.ContextMessages,
             conversation.Messages);
-        var payloadJson = JsonSerializer.Serialize(payload, JsonOptions);
+        var payloadJson = JsonSerializer.Serialize(payload, AppCamelCaseJsonContext.Default.ConversationPayload);
         var encryptedPayload = PasswordEncryptionService.Encrypt(payloadJson);
 
         command.Parameters.AddWithValue("$conversation_id", conversation.ConversationId);
@@ -308,7 +306,7 @@ public sealed class SqliteAgentConversationHistoryStore : IAgentConversationHist
         try
         {
             var payloadJson = PasswordEncryptionService.Decrypt(reader.GetString(11));
-            var payload = JsonSerializer.Deserialize<ConversationPayload>(payloadJson, JsonOptions);
+            var payload = JsonSerializer.Deserialize(payloadJson, AppCamelCaseJsonContext.Default.ConversationPayload);
             if (payload?.Messages is not { Count: > 0 })
                 return null;
 

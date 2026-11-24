@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text;
 using CxShell.Models;
 using CxShell.Services.Agent.OpenCoworkRuntime;
@@ -55,562 +56,443 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
     public static readonly TimeSpan CredentialRequestLifetime = TimeSpan.FromMinutes(5);
     private const int MaximumCredentialCharacters = 4096;
 
-    private static readonly object OptionalSessionIdSchema = new
-    {
-        type = "string",
-        format = "uuid",
-        description = "Optional runtime sessionId from list_connected_sessions. When omitted, use the session selected for this Agent run."
-    };
-    private static readonly object RemotePathSchema = new
-    {
-        type = "string",
-        minLength = 1,
-        maxLength = AgentReadOnlyToolCatalog.MaximumRemotePathLength,
-        description = "Remote path to inspect. Credential and private-key paths are blocked by CxShell."
-    };
+    private static readonly JsonObject OptionalSessionIdSchema = CreateStringSchema(
+        format: "uuid",
+        description: "Optional runtime sessionId from list_connected_sessions. When omitted, use the session selected for this Agent run.");
+    private static readonly JsonObject RemotePathSchema = CreateStringSchema(
+        minLength: 1,
+        maxLength: AgentReadOnlyToolCatalog.MaximumRemotePathLength,
+        description: "Remote path to inspect. Credential and private-key paths are blocked by CxShell.");
 
     private static readonly AgentToolDefinition SessionCommandTool = new(
         SessionCommandToolName,
         "Send one safe shell command to the SSH session selected for this run. " +
         "The command is still checked by CxShell's permission policy.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                command = new
-                {
-                    type = "string",
-                    description = "The shell command to send to the remote SSH terminal."
-                },
-                timeoutMs = new
-                {
-                    type = "integer",
-                    minimum = 100,
-                    maximum = (int)AgentSessionGateway.MaximumCommandTimeout.TotalMilliseconds,
-                    description = "Maximum time to wait while dispatching the command."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["command"] = CreateStringSchema(
+                    description: "The shell command to send to the remote SSH terminal.");
+                props["timeoutMs"] = CreateIntegerSchema(
+                    100,
+                    (int)AgentSessionGateway.MaximumCommandTimeout.TotalMilliseconds,
+                    description: "Maximum time to wait while dispatching the command.");
             },
-            required = new[] { "command" },
-            additionalProperties = false
-        }));
+            required: ["command"]));
 
     private static readonly AgentToolDefinition SessionInfoTool = new(
         SessionInfoToolName,
         "Read connection metadata for the selected SSH session. This does not run a remote command and never returns secrets.",
-        JsonSerializer.SerializeToElement(new
+        CreateObjectSchema(props =>
         {
-            type = "object",
-            properties = new
-            {
-                sessionId = OptionalSessionIdSchema
-            },
-            additionalProperties = false
+            props["sessionId"] = OptionalSessionIdSchema.DeepClone();
         }));
 
     private static readonly AgentToolDefinition SearchTerminalTool = new(
         SearchTerminalToolName,
         "Search the captured text of the selected SSH terminal without sending a command. " +
         "Returns bounded matching lines and never changes the remote host.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                query = new
-                {
-                    type = "string",
-                    minLength = 1,
-                    maxLength = 256,
-                    description = "Case-insensitive text to find in terminal scrollback."
-                },
-                maxResults = new
-                {
-                    type = "integer",
-                    minimum = 1,
-                    maximum = 50,
-                    @default = 20
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["query"] = CreateStringSchema(
+                    minLength: 1,
+                    maxLength: 256,
+                    description: "Case-insensitive text to find in terminal scrollback.");
+                props["maxResults"] = CreateIntegerSchema(1, 50, defaultValue: 20);
             },
-            required = new[] { "query" },
-            additionalProperties = false
-        }));
+            required: ["query"]));
 
     private static readonly AgentToolDefinition WorkingDirectoryTool = new(
         AgentReadOnlyToolCatalog.WorkingDirectoryToolName,
         "Read the remote shell working directory for the selected SSH session.",
-        JsonSerializer.SerializeToElement(new
+        CreateObjectSchema(props =>
         {
-            type = "object",
-            properties = new { sessionId = OptionalSessionIdSchema },
-            additionalProperties = false
+            props["sessionId"] = OptionalSessionIdSchema.DeepClone();
         }));
 
     private static readonly AgentToolDefinition ListRemoteDirectoryTool = new(
         AgentReadOnlyToolCatalog.ListRemoteDirectoryToolName,
         "List a bounded remote directory through the SSH session's SFTP channel. This is read-only.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                path = RemotePathSchema,
-                maxEntries = new
-                {
-                    type = "integer",
-                    minimum = 1,
-                    maximum = AgentReadOnlyToolCatalog.MaximumRemoteDirectoryEntries,
-                    @default = 100
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["path"] = RemotePathSchema.DeepClone();
+                props["maxEntries"] = CreateIntegerSchema(
+                    1,
+                    AgentReadOnlyToolCatalog.MaximumRemoteDirectoryEntries,
+                    defaultValue: 100);
             },
-            required = new[] { "path" },
-            additionalProperties = false
-        }));
+            required: ["path"]));
 
     private static readonly AgentToolDefinition StatRemotePathTool = new(
         AgentReadOnlyToolCatalog.StatRemotePathToolName,
         "Read metadata for one remote file or directory. This is read-only and credential paths are blocked.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                path = RemotePathSchema
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["path"] = RemotePathSchema.DeepClone();
             },
-            required = new[] { "path" },
-            additionalProperties = false
-        }));
+            required: ["path"]));
 
     private static readonly AgentToolDefinition ReadRemoteFileTool = new(
         AgentReadOnlyToolCatalog.ReadRemoteFileToolName,
         "Read a bounded number of lines from one remote text file. Credential and private-key paths are blocked.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                path = RemotePathSchema,
-                lines = new
-                {
-                    type = "integer",
-                    minimum = 1,
-                    maximum = AgentReadOnlyToolCatalog.MaximumRemoteFileLines,
-                    @default = 120
-                },
-                maxCharacters = new
-                {
-                    type = "integer",
-                    minimum = 1,
-                    maximum = AgentReadOnlyToolCatalog.MaximumRemoteFileCharacters,
-                    description = "Maximum UTF-8 text characters to read when the SFTP channel is available."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["path"] = RemotePathSchema.DeepClone();
+                props["lines"] = CreateIntegerSchema(
+                    1,
+                    AgentReadOnlyToolCatalog.MaximumRemoteFileLines,
+                    defaultValue: 120);
+                props["maxCharacters"] = CreateIntegerSchema(
+                    1,
+                    AgentReadOnlyToolCatalog.MaximumRemoteFileCharacters,
+                    description: "Maximum UTF-8 text characters to read when the SFTP channel is available.");
             },
-            required = new[] { "path" },
-            additionalProperties = false
-        }));
+            required: ["path"]));
 
     private static readonly AgentToolDefinition TerminalWriteTool = new(
         TerminalWriteToolName,
         "Write input to the visible SSH terminal for interactive programs such as vim, top, or a shell prompt. " +
         "This does not capture command output and must not be used for ordinary shell commands.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                input = new
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["input"] = CreateStringSchema(
+                    minLength: 1,
+                    maxLength: AgentSessionGateway.MaximumCommandLength,
+                    description: "Text or key sequence to write to the visible terminal.");
+                props["appendLineEnding"] = new JsonObject
                 {
-                    type = "string",
-                    minLength = 1,
-                    maxLength = AgentSessionGateway.MaximumCommandLength,
-                    description = "Text or key sequence to write to the visible terminal."
-                },
-                appendLineEnding = new
-                {
-                    type = "boolean",
-                    @default = false,
-                    description = "Append the configured terminal line ending after the input."
-                }
+                    ["type"] = "boolean",
+                    ["default"] = false,
+                    ["description"] = "Append the configured terminal line ending after the input."
+                };
             },
-            required = new[] { "input" },
-            additionalProperties = false
-        }));
+            required: ["input"]));
 
     private static readonly AgentToolDefinition ConnectedSessionListTool = new(
         ConnectedSessionListToolName,
         "List currently connected SSH sessions and their runtime IDs. This never opens a new session or returns credentials.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new { },
-            additionalProperties = false
-        }));
+        CreateObjectSchema(static _ => { }));
 
     private static readonly AgentToolDefinition RunOnSessionsTool = new(
         RunOnSessionsToolName,
         "Run one shell command on an explicit list of currently connected SSH sessions. " +
         "Each target is isolated and returns its own status, output, exit code, and duration. " +
         "The operation is capped and requires one approval when any target command needs approval.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionIds = new
+                props["sessionIds"] = new JsonObject
                 {
-                    type = "array",
-                    minItems = 1,
-                    maxItems = 16,
-                    items = new { type = "string", format = "uuid" },
-                    description = "Runtime session IDs returned by list_connected_sessions."
-                },
-                command = new
-                {
-                    type = "string",
-                    minLength = 1,
-                    maxLength = AgentSessionGateway.MaximumCommandLength
-                },
-                timeoutMs = new
-                {
-                    type = "integer",
-                    minimum = 100,
-                    maximum = (int)AgentSessionGateway.MaximumCommandTimeout.TotalMilliseconds
-                }
+                    ["type"] = "array",
+                    ["minItems"] = 1,
+                    ["maxItems"] = 16,
+                    ["items"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["format"] = "uuid"
+                    },
+                    ["description"] = "Runtime session IDs returned by list_connected_sessions."
+                };
+                props["command"] = CreateStringSchema(
+                    minLength: 1,
+                    maxLength: AgentSessionGateway.MaximumCommandLength);
+                props["timeoutMs"] = CreateIntegerSchema(
+                    100,
+                    (int)AgentSessionGateway.MaximumCommandTimeout.TotalMilliseconds);
             },
-            required = new[] { "sessionIds", "command" },
-            additionalProperties = false
-        }));
+            required: ["sessionIds", "command"]));
 
     private static readonly AgentToolDefinition SavedSessionListTool = new(
         SavedSessionListToolName,
         "List saved SSH connection configurations, including configurations that are not currently open. " +
         "This never returns passwords or private key material.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new { },
-            additionalProperties = false
-        }));
+        CreateObjectSchema(static _ => { }));
 
     private static readonly AgentToolDefinition OpenSessionTool = new(
         OpenSessionToolName,
         "Open a saved SSH configuration as a user-visible tab. Only configurations already saved by the user are accepted. " +
         "The user must approve this operation and the host may ask for confirmation or credentials.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                savedSessionId = new
+                props["savedSessionId"] = CreateStringSchema(
+                    format: "uuid",
+                    description: "The savedSessionId returned by list_saved_sessions.");
+                props["reason"] = CreateStringSchema(
+                    minLength: 1,
+                    maxLength: 500,
+                    description: "Why this saved SSH connection is needed. The user will see this text.");
+                props["reuseConnected"] = new JsonObject
                 {
-                    type = "string",
-                    format = "uuid",
-                    description = "The savedSessionId returned by list_saved_sessions."
-                },
-                reason = new
-                {
-                    type = "string",
-                    minLength = 1,
-                    maxLength = 500,
-                    description = "Why this saved SSH connection is needed. The user will see this text."
-                },
-                reuseConnected = new
-                {
-                    type = "boolean",
-                    @default = true,
-                    description = "Reuse an already-connected tab for the same saved configuration when possible."
-                }
+                    ["type"] = "boolean",
+                    ["default"] = true,
+                    ["description"] = "Reuse an already-connected tab for the same saved configuration when possible."
+                };
             },
-            required = new[] { "savedSessionId", "reason" },
-            additionalProperties = false
-        }));
+            required: ["savedSessionId", "reason"]));
 
     private static readonly AgentToolDefinition CloseSessionTool = new(
         CloseSessionToolName,
         "Close a user-visible SSH tab previously opened by this Agent run. User-created tabs cannot be closed by the Agent.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = new
-                {
-                    type = "string",
-                    format = "uuid",
-                    description = "The runtime sessionId returned by open_session."
-                }
+                props["sessionId"] = CreateStringSchema(
+                    format: "uuid",
+                    description: "The runtime sessionId returned by open_session.");
             },
-            required = new[] { "sessionId" },
-            additionalProperties = false
-        }));
+            required: ["sessionId"]));
 
     private static readonly AgentToolDefinition DiagnosticRunTool = new(
         DiagnosticRunToolName,
         "Run one fixed, read-only CxShell diagnostic on the selected SSH session. " +
         "Use this for system, disk, network, services, processes, or all. Do not use it to change the server.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                scope = new
-                {
-                    type = "string",
-                    @enum = AgentDiagnosticCatalog.Scopes,
-                    description = "The read-only diagnostic scope to collect."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["scope"] = CreateStringSchema(
+                    enumValues: AgentDiagnosticCatalog.Scopes,
+                    description: "The read-only diagnostic scope to collect.");
             },
-            required = new[] { "scope" },
-            additionalProperties = false
-        }));
+            required: ["scope"]));
 
     private static readonly AgentToolDefinition RunbookRunTool = new(
         RunbookRunToolName,
         "Run one fixed, read-only CxShell troubleshooting workflow. Use ssh for SSH service and port checks, " +
         "rdp for Windows Remote Desktop checks, or health for a complete host overview.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                scope = new
-                {
-                    type = "string",
-                    @enum = AgentDiagnosticRunbookCatalog.Runbooks,
-                    description = "The fixed read-only troubleshooting workflow to run."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["scope"] = CreateStringSchema(
+                    enumValues: AgentDiagnosticRunbookCatalog.Runbooks,
+                    description: "The fixed read-only troubleshooting workflow to run.");
             },
-            required = new[] { "scope" },
-            additionalProperties = false
-        }));
+            required: ["scope"]));
 
     private static readonly AgentToolDefinition FleetDiagnosticTool = new(
         FleetDiagnosticToolName,
         "Inspect all currently connected SSH sessions with one fixed, read-only diagnostic. " +
         "Use this for a multi-server disk, network, services, processes, system, or health check. " +
         "It never connects to saved sessions automatically.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                scope = new
-                {
-                    type = "string",
-                    @enum = AgentDiagnosticCatalog.Scopes,
-                    description = "The fixed read-only diagnostic scope for every currently connected SSH session."
-                }
+                props["scope"] = CreateStringSchema(
+                    enumValues: AgentDiagnosticCatalog.Scopes,
+                    description: "The fixed read-only diagnostic scope for every currently connected SSH session.");
             },
-            required = new[] { "scope" },
-            additionalProperties = false
-        }));
+            required: ["scope"]));
 
     private static readonly AgentToolDefinition LogsTool = new(
         AgentReadOnlyToolCatalog.LogsToolName,
         "Read a bounded tail of a known system, application, or security log. This is read-only and the log source is validated by CxShell.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                source = new
-                {
-                    type = "string",
-                    @enum = AgentReadOnlyToolCatalog.LogSources,
-                    description = "Known log source to inspect."
-                },
-                lines = new
-                {
-                    type = "integer",
-                    minimum = 1,
-                    maximum = 200,
-                    description = "Maximum number of log lines."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["source"] = CreateStringSchema(
+                    enumValues: AgentReadOnlyToolCatalog.LogSources,
+                    description: "Known log source to inspect.");
+                props["lines"] = CreateIntegerSchema(
+                    1,
+                    200,
+                    description: "Maximum number of log lines.");
             },
-            required = new[] { "source" },
-            additionalProperties = false
-        }));
+            required: ["source"]));
 
     private static readonly AgentToolDefinition PortCheckTool = new(
         AgentReadOnlyToolCatalog.PortCheckToolName,
         "Check whether one TCP port is listening on the selected SSH host. This never changes remote state.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                port = new
-                {
-                    type = "integer",
-                    minimum = 1,
-                    maximum = 65535,
-                    description = "TCP port number."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["port"] = CreateIntegerSchema(
+                    1,
+                    65535,
+                    description: "TCP port number.");
             },
-            required = new[] { "port" },
-            additionalProperties = false
-        }));
+            required: ["port"]));
 
     private static readonly AgentToolDefinition ServiceDetailTool = new(
         AgentReadOnlyToolCatalog.ServiceDetailToolName,
         "Read details for one service using a validated service name. This is read-only.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                service = new
-                {
-                    type = "string",
-                    minLength = 1,
-                    maxLength = 64,
-                    description = "Service name; letters, numbers, '.', '@', ':', '_' and '-' are accepted."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["service"] = CreateStringSchema(
+                    minLength: 1,
+                    maxLength: 64,
+                    description: "Service name; letters, numbers, '.', '@', ':', '_' and '-' are accepted.");
             },
-            required = new[] { "service" },
-            additionalProperties = false
-        }));
+            required: ["service"]));
 
     private static readonly AgentToolDefinition FilePreviewTool = new(
         AgentReadOnlyToolCatalog.FilePreviewToolName,
         "Preview a bounded portion of one known configuration or log file. Arbitrary paths are not accepted.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                target = new
-                {
-                    type = "string",
-                    @enum = AgentReadOnlyToolCatalog.FileTargets,
-                    description = "Known file target."
-                },
-                lines = new
-                {
-                    type = "integer",
-                    minimum = 1,
-                    maximum = 200,
-                    description = "Maximum number of lines."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["target"] = CreateStringSchema(
+                    enumValues: AgentReadOnlyToolCatalog.FileTargets,
+                    description: "Known file target.");
+                props["lines"] = CreateIntegerSchema(
+                    1,
+                    200,
+                    description: "Maximum number of lines.");
             },
-            required = new[] { "target" },
-            additionalProperties = false
-        }));
+            required: ["target"]));
 
     private static readonly AgentToolDefinition PackageQueryTool = new(
         AgentReadOnlyToolCatalog.PackageQueryToolName,
         "Look up one installed package or executable without changing the selected SSH host. " +
         "The package name is validated and the platform-specific query is supplied by CxShell.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                sessionId = OptionalSessionIdSchema,
-                name = new
-                {
-                    type = "string",
-                    minLength = 1,
-                    maxLength = 100,
-                    description = "Package or executable name to query."
-                }
+                props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+                props["name"] = CreateStringSchema(
+                    minLength: 1,
+                    maxLength: 100,
+                    description: "Package or executable name to query.");
             },
-            required = new[] { "name" },
-            additionalProperties = false
-        }));
+            required: ["name"]));
 
     private static readonly AgentToolDefinition RuntimeCheckTool = new(
         AgentReadOnlyToolCatalog.RuntimeCheckToolName,
         "Check installed Java, Python, .NET, Node.js, or PowerShell runtime versions. " +
         "Use all to check every supported runtime; this is read-only.",
-        JsonSerializer.SerializeToElement(new
+        CreateObjectSchema(props =>
         {
-            type = "object",
-            properties = new
-            {
-                sessionId = OptionalSessionIdSchema,
-                runtime = new
-                {
-                    type = "string",
-                    @enum = AgentReadOnlyToolCatalog.RuntimeNames,
-                    @default = "all",
-                    description = "Runtime to check, or all for the complete supported list."
-                }
-            },
-            additionalProperties = false
+            props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+            props["runtime"] = CreateStringSchema(
+                enumValues: AgentReadOnlyToolCatalog.RuntimeNames,
+                defaultValue: "all",
+                description: "Runtime to check, or all for the complete supported list.");
         }));
 
     private static readonly AgentToolDefinition DiskCleanupAdviceTool = new(
         AgentReadOnlyToolCatalog.DiskCleanupAdviceToolName,
         "Analyze disk usage and likely log or temporary-file cleanup candidates without deleting anything. " +
         "Use summary, logs, temp, or all.",
-        JsonSerializer.SerializeToElement(new
+        CreateObjectSchema(props =>
         {
-            type = "object",
-            properties = new
-            {
-                sessionId = OptionalSessionIdSchema,
-                scope = new
-                {
-                    type = "string",
-                    @enum = AgentReadOnlyToolCatalog.CleanupScopes,
-                    @default = "all",
-                    description = "Read-only analysis area."
-                }
-            },
-            additionalProperties = false
+            props["sessionId"] = OptionalSessionIdSchema.DeepClone();
+            props["scope"] = CreateStringSchema(
+                enumValues: AgentReadOnlyToolCatalog.CleanupScopes,
+                defaultValue: "all",
+                description: "Read-only analysis area.");
         }));
 
     private static readonly AgentToolDefinition WebSearchTool = new(
         "web_search",
         "Search the public web through the configured SearXNG instance. This is read-only and returns bounded results.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                query = new
-                {
-                    type = "string",
-                    minLength = 1,
-                    maxLength = 500,
-                    description = "The public web search query. Do not include passwords, tokens, or private host data."
-                }
+                props["query"] = CreateStringSchema(
+                    minLength: 1,
+                    maxLength: 500,
+                    description: "The public web search query. Do not include passwords, tokens, or private host data.");
             },
-            required = new[] { "query" },
-            additionalProperties = false
-        }));
+            required: ["query"]));
 
     private static readonly AgentToolDefinition WebFetchTool = new(
         "web_fetch",
         "Fetch bounded text from one HTTP(S) URL. Redirects, binary content, and private addresses are blocked by default.",
-        JsonSerializer.SerializeToElement(new
-        {
-            type = "object",
-            properties = new
+        CreateObjectSchema(
+            props =>
             {
-                url = new
-                {
-                    type = "string",
-                    maxLength = 2048,
-                    description = "The HTTP(S) URL to read."
-                }
+                props["url"] = CreateStringSchema(
+                    maxLength: 2048,
+                    description: "The HTTP(S) URL to read.");
             },
-            required = new[] { "url" },
-            additionalProperties = false
-        }));
+            required: ["url"]));
+
+    private static JsonObject CreateStringSchema(
+        string? format = null,
+        string? description = null,
+        int? minLength = null,
+        int? maxLength = null,
+        IReadOnlyList<string>? enumValues = null,
+        string? defaultValue = null)
+    {
+        var schema = new JsonObject { ["type"] = "string" };
+        if (format != null)
+            schema["format"] = format;
+        if (minLength.HasValue)
+            schema["minLength"] = minLength.Value;
+        if (maxLength.HasValue)
+            schema["maxLength"] = maxLength.Value;
+        if (enumValues != null)
+        {
+            var array = new JsonArray();
+            foreach (var value in enumValues)
+                array.Add((JsonNode?)JsonValue.Create(value));
+            schema["enum"] = array;
+        }
+        if (defaultValue != null)
+            schema["default"] = defaultValue;
+        if (description != null)
+            schema["description"] = description;
+        return schema;
+    }
+
+    private static JsonObject CreateIntegerSchema(
+        int minimum,
+        int maximum,
+        int? defaultValue = null,
+        string? description = null)
+    {
+        var schema = new JsonObject
+        {
+            ["type"] = "integer",
+            ["minimum"] = minimum,
+            ["maximum"] = maximum
+        };
+        if (defaultValue.HasValue)
+            schema["default"] = defaultValue.Value;
+        if (description != null)
+            schema["description"] = description;
+        return schema;
+    }
+
+    private static JsonElement CreateObjectSchema(
+        Action<JsonObject> configureProperties,
+        string[]? required = null)
+    {
+        var properties = new JsonObject();
+        configureProperties(properties);
+        var schema = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = properties
+        };
+        if (required is { Length: > 0 })
+        {
+            var requiredArray = new JsonArray();
+            foreach (var item in required)
+                requiredArray.Add((JsonNode?)JsonValue.Create(item));
+            schema["required"] = requiredArray;
+        }
+        schema["additionalProperties"] = false;
+        return JsonSerializer.SerializeToElement(schema, AppCamelCaseJsonContext.Default.JsonObject);
+    }
 
     private readonly IAgentSessionGateway _gateway;
     private readonly Func<AgentProviderSettings?> _providerSettings;
@@ -1320,12 +1202,12 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
                         var safeMessage = AgentSensitiveDataRedactor.Redact(TrimException(ex));
                         toolResult = new(
                             false,
-                            JsonSerializer.Serialize(new
+                            new JsonObject
                             {
-                                message = "The tool failed before it returned a result.",
-                                error = safeMessage,
-                                errorType = "ToolExecutionException"
-                            }));
+                                ["message"] = "The tool failed before it returned a result.",
+                                ["error"] = safeMessage,
+                                ["errorType"] = "ToolExecutionException"
+                            }.ToJsonString());
                     }
                     finally
                     {
@@ -1901,23 +1783,23 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
 
         if (string.Equals(toolCall.Name, ConnectedSessionListToolName, StringComparison.Ordinal))
         {
-            return new(
-                true,
-                JsonSerializer.Serialize(new
+            var sessions = new JsonArray();
+            foreach (var session in _gateway.GetSessions()
+                         .Where(session => session.IsConnected && session.Protocol == SessionProtocol.SSH))
+            {
+                sessions.Add((JsonNode)new JsonObject
                 {
-                    sessions = _gateway.GetSessions()
-                        .Where(session => session.IsConnected && session.Protocol == SessionProtocol.SSH)
-                        .Select(session => new
-                    {
-                        sessionId = session.SessionId.ToString("D"),
-                        session.Name,
-                        session.Host,
-                        session.Port,
-                        session.Username,
-                        session.Platform,
-                        session.IsConnected
-                    })
-                }));
+                    ["sessionId"] = session.SessionId.ToString("D"),
+                    ["Name"] = session.Name,
+                    ["Host"] = session.Host,
+                    ["Port"] = session.Port,
+                    ["Username"] = session.Username,
+                    ["Platform"] = session.Platform,
+                    ["IsConnected"] = session.IsConnected
+                });
+            }
+
+            return new(true, new JsonObject { ["sessions"] = sessions }.ToJsonString());
         }
 
         if (string.Equals(toolCall.Name, "web_search", StringComparison.Ordinal))
@@ -1953,18 +1835,20 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
             if (!TryResolveToolSession(activeRun, toolCall.Arguments, out var session, out var sessionError))
                 return sessionError!;
 
-            return new(true, JsonSerializer.Serialize(new
+            return new(
+                true,
+                new JsonObject
                 {
-                    sessionId = session.SessionId.ToString("D"),
-                    session.Name,
-                    session.Protocol,
-                    session.Host,
-                    session.Port,
-                    session.Username,
-                    session.Platform,
-                    session.IsConnected,
-                    canExecuteCommands = session.CanExecuteCommands
-                }));
+                    ["sessionId"] = session.SessionId.ToString("D"),
+                    ["Name"] = session.Name,
+                    ["Protocol"] = (int)session.Protocol,
+                    ["Host"] = session.Host,
+                    ["Port"] = session.Port,
+                    ["Username"] = session.Username,
+                    ["Platform"] = session.Platform,
+                    ["IsConnected"] = session.IsConnected,
+                    ["canExecuteCommands"] = session.CanExecuteCommands
+                }.ToJsonString());
         }
 
         if (string.Equals(toolCall.Name, TerminalWriteToolName, StringComparison.Ordinal))
@@ -2138,23 +2022,24 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
         CancellationToken cancellationToken)
     {
         var sessions = await _gateway.ListSavedSessionsAsync(cancellationToken).ConfigureAwait(false);
-        return new(
-            true,
-            JsonSerializer.Serialize(new
+        var sessionsArray = new JsonArray();
+        foreach (var session in sessions)
+        {
+            sessionsArray.Add((JsonNode)new JsonObject
             {
-                sessions = sessions.Select(session => new
-                {
-                    savedSessionId = session.SavedSessionId.ToString("D"),
-                    session.Name,
-                    session.Path,
-                    session.Protocol,
-                    session.Host,
-                    session.Port,
-                    session.Username,
-                    session.IsOpen,
-                    openSessionId = session.OpenSessionId?.ToString("D")
-                })
-            }));
+                ["savedSessionId"] = session.SavedSessionId.ToString("D"),
+                ["Name"] = session.Name,
+                ["Path"] = session.Path,
+                ["Protocol"] = (int)session.Protocol,
+                ["Host"] = session.Host,
+                ["Port"] = session.Port,
+                ["Username"] = session.Username,
+                ["IsOpen"] = session.IsOpen,
+                ["openSessionId"] = session.OpenSessionId?.ToString("D")
+            });
+        }
+
+        return new(true, new JsonObject { ["sessions"] = sessionsArray }.ToJsonString());
     }
 
     private AgentToolExecutionResult ExecuteSearchTerminal(
@@ -2194,31 +2079,34 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
             .Select((line, index) => new { Line = line, Number = index + 1 })
             .Where(item => item.Line.Contains(query, StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        var returnedMatches = matches
-            .Take(maxResults)
-            .Select(item => new
+        var matchesArray = new JsonArray();
+        var returnedCount = 0;
+        foreach (var item in matches.Take(maxResults))
+        {
+            matchesArray.Add((JsonNode)new JsonObject
             {
-                line = item.Number,
-                text = item.Line.Length <= 2048 ? item.Line : item.Line[..2048] + "..."
-            })
-            .ToArray();
+                ["line"] = item.Number,
+                ["text"] = item.Line.Length <= 2048 ? item.Line : item.Line[..2048] + "..."
+            });
+            returnedCount++;
+        }
 
         return new(
             true,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                tool = SearchTerminalToolName,
-                sessionId = session.SessionId.ToString("D"),
-                query,
-                matchCount = matches.Length,
-                returnedCount = returnedMatches.Length,
-                hasMore = matches.Length > returnedMatches.Length,
-                textWasTruncated,
-                message = returnedMatches.Length == 0
+                ["tool"] = SearchTerminalToolName,
+                ["sessionId"] = session.SessionId.ToString("D"),
+                ["query"] = query,
+                ["matchCount"] = matches.Length,
+                ["returnedCount"] = returnedCount,
+                ["hasMore"] = matches.Length > returnedCount,
+                ["textWasTruncated"] = textWasTruncated,
+                ["message"] = returnedCount == 0
                     ? "No matching terminal lines were found."
                     : $"Found {matches.Length} matching terminal line(s).",
-                matches = returnedMatches
-            }));
+                ["matches"] = matchesArray
+            }.ToJsonString());
     }
 
     private async Task<CredentialCommandExecution> ExecuteCommandWithCredentialsAsync(
@@ -2426,15 +2314,15 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
         var result = await _webAccess.SearchAsync(query, cancellationToken).ConfigureAwait(false);
         return new(
             result.Success,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                tool = "web_search",
-                success = result.Success,
-                query,
-                url = result.Url,
-                content = result.Success ? result.Content : null,
-                error = result.Error
-            }));
+                ["tool"] = "web_search",
+                ["success"] = result.Success,
+                ["query"] = query,
+                ["url"] = result.Url,
+                ["content"] = result.Success ? result.Content : null,
+                ["error"] = result.Error
+            }.ToJsonString());
     }
 
     private async Task<AgentToolExecutionResult> ExecuteWebFetchAsync(
@@ -2447,15 +2335,15 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
         var result = await _webAccess.FetchAsync(url, cancellationToken).ConfigureAwait(false);
         return new(
             result.Success,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                tool = "web_fetch",
-                success = result.Success,
-                url = result.Url,
-                content = result.Success ? result.Content : null,
-                error = result.Error,
-                statusCode = result.StatusCode
-            }));
+                ["tool"] = "web_fetch",
+                ["success"] = result.Success,
+                ["url"] = result.Url,
+                ["content"] = result.Success ? result.Content : null,
+                ["error"] = result.Error,
+                ["statusCode"] = result.StatusCode
+            }.ToJsonString());
     }
 
     private static bool TryReadStringToolArgument(
@@ -2592,16 +2480,16 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
 
         return new(
             result.IsSuccess,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                tool = TerminalWriteToolName,
-                sessionId = request.SessionId.ToString("D"),
-                status = result.Status.ToString(),
-                executionState = result.ExecutionState.ToString(),
-                message = result.Message,
-                inputDelivered = result.IsSuccess,
-                durationMs = result.DurationMs
-            }));
+                ["tool"] = TerminalWriteToolName,
+                ["sessionId"] = request.SessionId.ToString("D"),
+                ["status"] = result.Status.ToString(),
+                ["executionState"] = result.ExecutionState.ToString(),
+                ["message"] = result.Message,
+                ["inputDelivered"] = result.IsSuccess,
+                ["durationMs"] = result.DurationMs
+            }.ToJsonString());
     }
 
     private async Task<AgentToolExecutionResult> ExecuteRunOnSessionsAsync(
@@ -2629,16 +2517,20 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
             .ToArray();
         if (missing.Length > 0)
         {
+            var unavailableIds = new JsonArray();
+            foreach (var id in missing)
+                unavailableIds.Add((JsonNode?)JsonValue.Create(id.ToString("D")));
+
             return new(
                 false,
-                JsonSerializer.Serialize(new
+                new JsonObject
                 {
-                    status = "rejected",
-                    errorType = "SessionUnavailable",
-                    message = "Every target must be a currently connected SSH session.",
-                    unavailableSessionIds = missing.Select(id => id.ToString("D")),
-                    retrySafe = true
-                }));
+                    ["status"] = "rejected",
+                    ["errorType"] = "SessionUnavailable",
+                    ["message"] = "Every target must be a currently connected SSH session.",
+                    ["unavailableSessionIds"] = unavailableIds,
+                    ["retrySafe"] = true
+                }.ToJsonString());
         }
 
         var targets = sessionIds
@@ -2797,41 +2689,49 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
                 : WithExecutionError(firstExecution.Result, firstExecution.Error),
             firstExecution.SensitiveInputs);
 
-        var orderedResults = targets
-            .Select(target => new
+        var orderedResultsArray = new JsonArray();
+        var succeeded = 0;
+        foreach (var target in targets)
+        {
+            var targetExecution = results[target.SessionId];
+            var targetResult = targetExecution.Result;
+            if (targetResult.IsSuccess)
+                succeeded++;
+
+            orderedResultsArray.Add((JsonNode)new JsonObject
             {
-                sessionId = target.SessionId.ToString("D"),
-                name = target.Name,
-                host = target.Host,
-                status = results[target.SessionId].Result.Status.ToString(),
-                executionState = results[target.SessionId].Result.ExecutionState.ToString(),
-                success = results[target.SessionId].Result.IsSuccess,
-                outcomeCertain = results[target.SessionId].Result.IsOutcomeCertain,
-                remoteCompletionConfirmed = results[target.SessionId].Result.RemoteCompletionConfirmed,
-                message = AgentSensitiveDataRedactor.Redact(
-                    results[target.SessionId].Result.Message,
-                    results[target.SessionId].SensitiveInputs),
-                output = LimitToolResultOutput(AgentSensitiveDataRedactor.Redact(
-                    results[target.SessionId].Result.Output,
-                    results[target.SessionId].SensitiveInputs)),
-                error = LimitToolResultOutput(AgentSensitiveDataRedactor.Redact(
-                    results[target.SessionId].Result.Error,
-                    results[target.SessionId].SensitiveInputs)),
-                exitCode = results[target.SessionId].Result.ExitCode,
-                durationMs = results[target.SessionId].Result.DurationMs
-            })
-            .ToArray();
-        var succeeded = orderedResults.Count(item => item.success);
+                ["sessionId"] = target.SessionId.ToString("D"),
+                ["name"] = target.Name,
+                ["host"] = target.Host,
+                ["status"] = targetResult.Status.ToString(),
+                ["executionState"] = targetResult.ExecutionState.ToString(),
+                ["success"] = targetResult.IsSuccess,
+                ["outcomeCertain"] = targetResult.IsOutcomeCertain,
+                ["remoteCompletionConfirmed"] = targetResult.RemoteCompletionConfirmed,
+                ["message"] = AgentSensitiveDataRedactor.Redact(
+                    targetResult.Message,
+                    targetExecution.SensitiveInputs),
+                ["output"] = LimitToolResultOutput(AgentSensitiveDataRedactor.Redact(
+                    targetResult.Output,
+                    targetExecution.SensitiveInputs)),
+                ["error"] = LimitToolResultOutput(AgentSensitiveDataRedactor.Redact(
+                    targetResult.Error,
+                    targetExecution.SensitiveInputs)),
+                ["exitCode"] = targetResult.ExitCode,
+                ["durationMs"] = targetResult.DurationMs
+            });
+        }
+
         return new(
-            succeeded == orderedResults.Length,
-            JsonSerializer.Serialize(new
+            succeeded == targets.Length,
+            new JsonObject
             {
-                command,
-                targetCount = orderedResults.Length,
-                succeeded,
-                failed = orderedResults.Length - succeeded,
-                results = orderedResults
-            }));
+                ["command"] = command,
+                ["targetCount"] = targets.Length,
+                ["succeeded"] = succeeded,
+                ["failed"] = targets.Length - succeeded,
+                ["results"] = orderedResultsArray
+            }.ToJsonString());
     }
 
     private async Task<CredentialCommandExecution> ExecuteBatchTargetWithCredentialsAsync(
@@ -3117,16 +3017,18 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
             }
             return new(
                 result.Opened,
-                JsonSerializer.Serialize(new
+                new JsonObject
                 {
-                    savedSessionId = savedSessionId.ToString("D"),
-                    status = result.Status.ToString(),
-                    message = result.Opened
+                    ["savedSessionId"] = savedSessionId.ToString("D"),
+                    ["status"] = result.Status.ToString(),
+                    ["message"] = result.Opened
                         ? "The SSH session is open in a user-visible tab."
                         : result.Error ?? "The SSH session could not be opened.",
-                    agentOwned = result.AgentOwned,
-                    session = result.Session
-                }));
+                    ["agentOwned"] = result.AgentOwned,
+                    ["session"] = result.Session == null
+                        ? null
+                        : JsonSerializer.SerializeToNode(result.Session, AppJsonContext.Default.AgentSessionSnapshot)
+                }.ToJsonString());
         }
         finally
         {
@@ -3169,14 +3071,14 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
             .ConfigureAwait(false);
         return new(
             result.Closed,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                sessionId = sessionId.ToString("D"),
-                status = result.Status.ToString(),
-                message = result.Closed
+                ["sessionId"] = sessionId.ToString("D"),
+                ["status"] = result.Status.ToString(),
+                ["message"] = result.Closed
                     ? "The Agent-created SSH session was closed."
                     : result.Error ?? "The SSH session could not be closed."
-            }));
+            }.ToJsonString());
     }
 
     private static bool TryGetCredentialRequirement(
@@ -3388,20 +3290,20 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
         bool retrySafe = true)
         => new(
             false,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                success = false,
-                status = "failed",
-                executionState = "Failed",
-                outcomeCertain = false,
-                remoteCompletionConfirmed = false,
-                errorType,
-                message,
-                error = message,
-                sessionId = sessionId == Guid.Empty ? null : sessionId.ToString("D"),
-                retrySafe,
-                durationMs = 0
-            }));
+                ["success"] = false,
+                ["status"] = "failed",
+                ["executionState"] = "Failed",
+                ["outcomeCertain"] = false,
+                ["remoteCompletionConfirmed"] = false,
+                ["errorType"] = errorType,
+                ["message"] = message,
+                ["error"] = message,
+                ["sessionId"] = sessionId == Guid.Empty ? null : sessionId.ToString("D"),
+                ["retrySafe"] = retrySafe,
+                ["durationMs"] = 0
+            }.ToJsonString());
 
     private static bool TryValidateToolCall(
         AgentToolCall? toolCall,
@@ -3566,30 +3468,30 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
         {
             return new(
                 false,
-                JsonSerializer.Serialize(new
+                new JsonObject
                 {
-                    diagnostic = plan.Scope,
-                    platform = plan.Platform,
-                    status = result.Status.ToString(),
-                    message = "The diagnostic was blocked by the command permission policy.",
-                    approvalRequired = true
-                }));
+                    ["diagnostic"] = plan.Scope,
+                    ["platform"] = plan.Platform,
+                    ["status"] = result.Status.ToString(),
+                    ["message"] = "The diagnostic was blocked by the command permission policy.",
+                    ["approvalRequired"] = true
+                }.ToJsonString());
         }
 
         return new(
             result.IsSuccess,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                diagnostic = plan.Scope,
-                platform = plan.Platform,
-                displayCommand = plan.DisplayCommand,
-                status = result.Status.ToString(),
-                message = result.Message,
-                requestId = result.RequestId.ToString("D"),
-                sessionId = request.SessionId.ToString("D"),
-                remoteCompletionConfirmed = result.RemoteCompletionConfirmed,
-                output = LimitToolResultOutput(result.Output)
-            }));
+                ["diagnostic"] = plan.Scope,
+                ["platform"] = plan.Platform,
+                ["displayCommand"] = plan.DisplayCommand,
+                ["status"] = result.Status.ToString(),
+                ["message"] = result.Message,
+                ["requestId"] = result.RequestId.ToString("D"),
+                ["sessionId"] = request.SessionId.ToString("D"),
+                ["remoteCompletionConfirmed"] = result.RemoteCompletionConfirmed,
+                ["output"] = LimitToolResultOutput(result.Output)
+            }.ToJsonString());
     }
 
     private async Task<AgentToolExecutionResult> ExecuteReadOnlyToolAsync(
@@ -3625,30 +3527,36 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
                     maxEntries,
                     cancellationToken)
                 .ConfigureAwait(false);
+            var entriesArray = new JsonArray();
+            foreach (var entry in directory.Entries)
+            {
+                entriesArray.Add((JsonNode)new JsonObject
+                {
+                    ["name"] = entry.Name,
+                    ["fullPath"] = entry.FullPath,
+                    ["isDirectory"] = entry.IsDirectory,
+                    ["size"] = entry.Size,
+                    ["lastModified"] = entry.LastModified,
+                    ["permissions"] = entry.Permissions,
+                    ["isSymbolicLink"] = entry.IsSymbolicLink
+                });
+            }
+
             return new(
                 directory.Success,
-                JsonSerializer.Serialize(new
+                new JsonObject
                 {
-                    tool = toolCall.Name,
-                    path = directory.Path,
-                    success = directory.Success,
-                    status = directory.Success ? "completed" : "failed",
-                    sessionId = request.SessionId.ToString("D"),
-                    toolCallId = toolCall.Id,
-                    truncated = directory.Truncated,
-                    errorCode = directory.ErrorCode,
-                    error = directory.Error,
-                    entries = directory.Entries.Select(entry => new
-                    {
-                        name = entry.Name,
-                        fullPath = entry.FullPath,
-                        isDirectory = entry.IsDirectory,
-                        size = entry.Size,
-                        lastModified = entry.LastModified,
-                        permissions = entry.Permissions,
-                        isSymbolicLink = entry.IsSymbolicLink
-                    })
-                }));
+                    ["tool"] = toolCall.Name,
+                    ["path"] = directory.Path,
+                    ["success"] = directory.Success,
+                    ["status"] = directory.Success ? "completed" : "failed",
+                    ["sessionId"] = request.SessionId.ToString("D"),
+                    ["toolCallId"] = toolCall.Id,
+                    ["truncated"] = directory.Truncated,
+                    ["errorCode"] = directory.ErrorCode,
+                    ["error"] = directory.Error,
+                    ["entries"] = entriesArray
+                }.ToJsonString());
         }
 
         if (toolCall.Name == AgentReadOnlyToolCatalog.WorkingDirectoryToolName &&
@@ -3656,14 +3564,14 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
         {
             return new(
                 true,
-                JsonSerializer.Serialize(new
+                new JsonObject
                 {
-                    tool = toolCall.Name,
-                    success = true,
-                    sessionId = request.SessionId.ToString("D"),
-                    workingDirectory = currentDirectory,
-                    source = "terminal"
-                }));
+                    ["tool"] = toolCall.Name,
+                    ["success"] = true,
+                    ["sessionId"] = request.SessionId.ToString("D"),
+                    ["workingDirectory"] = currentDirectory,
+                    ["source"] = "terminal"
+                }.ToJsonString());
         }
 
         if (toolCall.Name == AgentReadOnlyToolCatalog.ReadRemoteFileToolName)
@@ -3681,20 +3589,20 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
             {
                 return new(
                     readResult.Success,
-                    JsonSerializer.Serialize(new
+                    new JsonObject
                     {
-                        tool = toolCall.Name,
-                        path = readResult.Path,
-                        success = readResult.Success,
-                        status = readResult.Success ? "completed" : "failed",
-                        sessionId = request.SessionId.ToString("D"),
-                        toolCallId = toolCall.Id,
-                        characters = readResult.Characters,
-                        content = readResult.Content,
-                        errorCode = readResult.ErrorCode,
-                        error = readResult.Error,
-                        source = "sftp"
-                    }));
+                        ["tool"] = toolCall.Name,
+                        ["path"] = readResult.Path,
+                        ["success"] = readResult.Success,
+                        ["status"] = readResult.Success ? "completed" : "failed",
+                        ["sessionId"] = request.SessionId.ToString("D"),
+                        ["toolCallId"] = toolCall.Id,
+                        ["characters"] = readResult.Characters,
+                        ["content"] = readResult.Content,
+                        ["errorCode"] = readResult.ErrorCode,
+                        ["error"] = readResult.Error,
+                        ["source"] = "sftp"
+                    }.ToJsonString());
             }
         }
 
@@ -3713,28 +3621,30 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
                 var entry = statResult.Entry;
                 return new(
                     statResult.Success,
-                    JsonSerializer.Serialize(new
+                    new JsonObject
                     {
-                        tool = toolCall.Name,
-                        path = statResult.Path,
-                        success = statResult.Success,
-                        status = statResult.Success ? "completed" : "failed",
-                        sessionId = request.SessionId.ToString("D"),
-                        toolCallId = toolCall.Id,
-                        entry = entry == null ? null : new
-                        {
-                            name = entry.Name,
-                            fullPath = entry.FullPath,
-                            isDirectory = entry.IsDirectory,
-                            size = entry.Size,
-                            lastModified = entry.LastModified,
-                            permissions = entry.Permissions,
-                            isSymbolicLink = entry.IsSymbolicLink
-                        },
-                        errorCode = statResult.ErrorCode,
-                        error = statResult.Error,
-                        source = "sftp"
-                    }));
+                        ["tool"] = toolCall.Name,
+                        ["path"] = statResult.Path,
+                        ["success"] = statResult.Success,
+                        ["status"] = statResult.Success ? "completed" : "failed",
+                        ["sessionId"] = request.SessionId.ToString("D"),
+                        ["toolCallId"] = toolCall.Id,
+                        ["entry"] = entry == null
+                            ? null
+                            : new JsonObject
+                            {
+                                ["name"] = entry.Name,
+                                ["fullPath"] = entry.FullPath,
+                                ["isDirectory"] = entry.IsDirectory,
+                                ["size"] = entry.Size,
+                                ["lastModified"] = entry.LastModified,
+                                ["permissions"] = entry.Permissions,
+                                ["isSymbolicLink"] = entry.IsSymbolicLink
+                            },
+                        ["errorCode"] = statResult.ErrorCode,
+                        ["error"] = statResult.Error,
+                        ["source"] = "sftp"
+                    }.ToJsonString());
             }
         }
 
@@ -3751,18 +3661,18 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
             .ConfigureAwait(false);
         return new(
             result.IsSuccess,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                tool = toolCall.Name,
-                platform = plan.Platform,
-                displayCommand = plan.DisplayCommand,
-                status = result.Status.ToString(),
-                message = result.Message,
-                requestId = result.RequestId.ToString("D"),
-                sessionId = request.SessionId.ToString("D"),
-                remoteCompletionConfirmed = result.RemoteCompletionConfirmed,
-                output = LimitToolResultOutput(result.Output)
-            }));
+                ["tool"] = toolCall.Name,
+                ["platform"] = plan.Platform,
+                ["displayCommand"] = plan.DisplayCommand,
+                ["status"] = result.Status.ToString(),
+                ["message"] = result.Message,
+                ["requestId"] = result.RequestId.ToString("D"),
+                ["sessionId"] = request.SessionId.ToString("D"),
+                ["remoteCompletionConfirmed"] = result.RemoteCompletionConfirmed,
+                ["output"] = LimitToolResultOutput(result.Output)
+            }.ToJsonString());
     }
 
     private static bool TryReadRemotePathArgument(
@@ -3917,18 +3827,18 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
 
         return new(
             result.IsSuccess,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                runbook = plan.Scope,
-                platform = plan.Platform,
-                displayCommand = plan.DisplayCommand,
-                status = result.Status.ToString(),
-                message = result.Message,
-                requestId = result.RequestId.ToString("D"),
-                sessionId = request.SessionId.ToString("D"),
-                remoteCompletionConfirmed = result.RemoteCompletionConfirmed,
-                output = LimitToolResultOutput(result.Output)
-            }));
+                ["runbook"] = plan.Scope,
+                ["platform"] = plan.Platform,
+                ["displayCommand"] = plan.DisplayCommand,
+                ["status"] = result.Status.ToString(),
+                ["message"] = result.Message,
+                ["requestId"] = result.RequestId.ToString("D"),
+                ["sessionId"] = request.SessionId.ToString("D"),
+                ["remoteCompletionConfirmed"] = result.RemoteCompletionConfirmed,
+                ["output"] = LimitToolResultOutput(result.Output)
+            }.ToJsonString());
     }
 
     private async Task<AgentToolExecutionResult> ExecuteFleetDiagnosticAsync(
@@ -3949,27 +3859,33 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
                 scope,
                 cancellationToken)
             .ConfigureAwait(false);
+        var resultsArray = new JsonArray();
+        foreach (var item in result.Results)
+        {
+            resultsArray.Add((JsonNode)new JsonObject
+            {
+                ["sessionId"] = item.SessionId.ToString("D"),
+                ["name"] = item.Name,
+                ["host"] = item.Host,
+                ["platform"] = item.Platform,
+                ["status"] = item.Status,
+                ["message"] = item.Message,
+                ["remoteCompletionConfirmed"] = item.RemoteCompletionConfirmed,
+                ["output"] = LimitFleetOutput(item.Output)
+            });
+        }
+
         return new(
             result.FailureCount == 0,
-            JsonSerializer.Serialize(new
+            new JsonObject
             {
-                fleet = true,
-                diagnostic = result.Scope,
-                targetCount = result.TargetCount,
-                successCount = result.SuccessCount,
-                failureCount = result.FailureCount,
-                results = result.Results.Select(item => new
-                {
-                    sessionId = item.SessionId.ToString("D"),
-                    name = item.Name,
-                    host = item.Host,
-                    platform = item.Platform,
-                    status = item.Status,
-                    message = item.Message,
-                    remoteCompletionConfirmed = item.RemoteCompletionConfirmed,
-                    output = LimitFleetOutput(item.Output)
-                })
-            }));
+                ["fleet"] = true,
+                ["diagnostic"] = result.Scope,
+                ["targetCount"] = result.TargetCount,
+                ["successCount"] = result.SuccessCount,
+                ["failureCount"] = result.FailureCount,
+                ["results"] = resultsArray
+            }.ToJsonString());
     }
 
     private static string? LimitFleetOutput(string? output)
@@ -3994,25 +3910,27 @@ public sealed class AgentRunCoordinator : IAgentRunCoordinator, IDisposable
         var output = AgentSensitiveDataRedactor.Redact(result.Output, sensitiveInputs);
         var error = AgentSensitiveDataRedactor.Redact(result.Error, sensitiveInputs);
 
-        return JsonSerializer.Serialize(new
+        return new JsonObject
         {
-            status = result.Status.ToString(),
-            message,
-            requestId = result.RequestId.ToString("D"),
-            sessionId = (targetSessionId ?? activeRun.SessionId).ToString("D"),
-            remoteCompletionConfirmed = result.RemoteCompletionConfirmed,
-            risk = result.Risk.ToString(),
-            executionState = result.ExecutionState.ToString(),
-            outcomeCertain = result.IsOutcomeCertain,
-            retrySafe = result.IsRetrySafe,
-            errorType = result.ErrorType.ToString(),
-            durationMs = result.DurationMs,
-            verification = AgentCommandVerificationService.Evaluate(result),
-            output = LimitToolResultOutput(output),
-            error = LimitToolResultOutput(error),
-            exitCode = result.ExitCode,
-            agentGuidance
-        });
+            ["status"] = result.Status.ToString(),
+            ["message"] = message,
+            ["requestId"] = result.RequestId.ToString("D"),
+            ["sessionId"] = (targetSessionId ?? activeRun.SessionId).ToString("D"),
+            ["remoteCompletionConfirmed"] = result.RemoteCompletionConfirmed,
+            ["risk"] = result.Risk.ToString(),
+            ["executionState"] = result.ExecutionState.ToString(),
+            ["outcomeCertain"] = result.IsOutcomeCertain,
+            ["retrySafe"] = result.IsRetrySafe,
+            ["errorType"] = result.ErrorType.ToString(),
+            ["durationMs"] = result.DurationMs,
+            ["verification"] = JsonSerializer.SerializeToNode(
+                AgentCommandVerificationService.Evaluate(result),
+                AppJsonContext.Default.AgentCommandVerification),
+            ["output"] = LimitToolResultOutput(output),
+            ["error"] = LimitToolResultOutput(error),
+            ["exitCode"] = result.ExitCode,
+            ["agentGuidance"] = agentGuidance
+        }.ToJsonString();
     }
 
     private static AgentCommandVerification? TryExtractCommandVerification(string content)

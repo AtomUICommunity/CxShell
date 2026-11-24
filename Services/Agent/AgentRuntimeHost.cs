@@ -492,7 +492,7 @@ public sealed class AgentRuntimeHost : IAgentRuntimeHost, IDisposable
                     cancelled,
                     targetRequestId,
                     cancelled ? null : "The target request was not found or has already completed."),
-                CxShell.Services.AppJsonOptions.CamelCase
+                AppCamelCaseJsonContext.Default.AgentRuntimeRequestCancelResult
             )
         };
     }

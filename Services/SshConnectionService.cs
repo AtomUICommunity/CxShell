@@ -2,7 +2,6 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1242,40 +1241,11 @@ public class SshConnectionService : ITerminalConnectionService
             if (_shellStream == null)
                 return;
 
-            // SSH.NET keeps the session channel private; send the PTY window-change
-            // request through that channel so remote readline/bash wrap at our width.
-            var channelField = typeof(ShellStream).GetField(
-                "_channel",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            var channel = channelField?.GetValue(_shellStream);
-            if (channel == null || channelField == null)
-                return;
-
-            var method = channelField.FieldType.GetMethod(
-                "SendWindowChangeRequest",
-                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-                binder: null,
-                types: new[] { typeof(uint), typeof(uint), typeof(uint), typeof(uint) },
-                modifiers: null)
-                ?? channel.GetType().GetMethod(
-                    "SendWindowChangeRequest",
-                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-                    binder: null,
-                    types: new[] { typeof(uint), typeof(uint), typeof(uint), typeof(uint) },
-                    modifiers: null);
-            if (method == null)
-            {
-                ErrorOccurred?.Invoke("SSH terminal resize failed: SendWindowChangeRequest was not found.");
-                return;
-            }
-
-            method.Invoke(channel, new object[]
-            {
+            _shellStream.ChangeWindowSize(
                 (uint)Math.Max(1, size.Columns),
                 (uint)Math.Max(1, size.Rows),
                 (uint)Math.Max(0, size.PixelWidth),
-                (uint)Math.Max(0, size.PixelHeight)
-            });
+                (uint)Math.Max(0, size.PixelHeight));
         }
         catch (Exception ex)
         {

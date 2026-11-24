@@ -30,6 +30,9 @@ namespace CxShell.Services;
 [JsonSerializable(typeof(AgentRuntimeRunSnapshot[]))]
 [JsonSerializable(typeof(List<AgentRunRecoveryState>))]
 [JsonSerializable(typeof(AgentRunRecoveryState[]))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(AgentSessionSnapshot))]
+[JsonSerializable(typeof(AgentCommandVerification))]
 internal partial class AppJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
@@ -103,36 +106,73 @@ internal partial class AppIndentedJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(AgentCommandResult))]
 [JsonSerializable(typeof(AgentAuditEntry))]
 [JsonSerializable(typeof(AgentChatMessage))]
+[JsonSerializable(typeof(List<AgentChatMessage>))]
+[JsonSerializable(typeof(AgentChatMessage[]))]
 [JsonSerializable(typeof(AgentContentPart))]
+[JsonSerializable(typeof(AgentWebSearchPayload))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(JsonObject))]
+[JsonSerializable(typeof(JsonArray))]
+[JsonSerializable(typeof(JsonValue))]
 [JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(Dictionary<string, object?>))]
 [JsonSerializable(typeof(object[]))]
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(List<string>))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(AsciicastHeader))]
 internal partial class AppCamelCaseJsonContext : JsonSerializerContext;
+
+internal sealed record AsciicastHeader(int Version, int Width, int Height, long Timestamp, string? Title);
 
 internal static class AppJsonOptions
 {
     public static JsonSerializerOptions Default { get; } = new()
     {
-        TypeInfoResolver = JsonTypeInfoResolver.Combine(
-            AppJsonContext.Default,
-            new DefaultJsonTypeInfoResolver())
+        TypeInfoResolver = AppJsonContext.Default
     };
 
     public static JsonSerializerOptions Indented { get; } = new()
     {
         WriteIndented = true,
-        TypeInfoResolver = JsonTypeInfoResolver.Combine(
-            AppIndentedJsonContext.Default,
-            new DefaultJsonTypeInfoResolver())
+        TypeInfoResolver = AppIndentedJsonContext.Default
     };
 
     public static JsonSerializerOptions CamelCase { get; } = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        TypeInfoResolver = JsonTypeInfoResolver.Combine(
-            AppCamelCaseJsonContext.Default,
-            new DefaultJsonTypeInfoResolver())
+        TypeInfoResolver = AppCamelCaseJsonContext.Default
     };
+
+    internal static Func<Type, JsonTypeInfo?>? TestCamelCaseTypeInfoFallback { get; set; }
+
+    internal static JsonElement EmptyObjectElement { get; } =
+        JsonDocument.Parse("{}").RootElement.Clone();
+
+    internal static JsonTypeInfo ResolveCamelCaseTypeInfo(Type type)
+    {
+        return AppCamelCaseJsonContext.Default.GetTypeInfo(type)
+            ?? TestCamelCaseTypeInfoFallback?.Invoke(type)
+            ?? throw new NotSupportedException(
+                $"Type '{type.FullName}' is not registered in AppCamelCaseJsonContext.");
+    }
+
+    internal static JsonElement SerializeCamelCaseToElement(object value)
+    {
+        return value switch
+        {
+            JsonElement element => element.Clone(),
+            JsonNode node => JsonSerializer.SerializeToElement(node, AppCamelCaseJsonContext.Default.JsonNode),
+            _ => JsonSerializer.SerializeToElement(value, ResolveCamelCaseTypeInfo(value.GetType()))
+        };
+    }
+
+    internal static T? DeserializeCamelCase<T>(JsonElement element)
+    {
+        return (T?)JsonSerializer.Deserialize(element, ResolveCamelCaseTypeInfo(typeof(T)));
+    }
 }

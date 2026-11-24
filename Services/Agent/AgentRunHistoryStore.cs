@@ -19,8 +19,6 @@ public interface IAgentRunHistoryStore
 /// </summary>
 public sealed class SqliteAgentRunHistoryStore : IAgentRunHistoryStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = AppJsonOptions.Indented;
-
     private const string Collection = "agent_runs";
     private readonly object _gate = new();
     private readonly string _legacyHistoryPath;
@@ -57,7 +55,7 @@ public sealed class SqliteAgentRunHistoryStore : IAgentRunHistoryStore
                 if (payload == null)
                     return [];
 
-                return JsonSerializer.Deserialize<List<AgentRuntimeRunSnapshot>>(payload, JsonOptions)
+                return JsonSerializer.Deserialize(payload, AppIndentedJsonContext.Default.ListAgentRuntimeRunSnapshot)
                     ?.Where(IsCompleted)
                     .ToList()
                     ?? [];
@@ -82,7 +80,7 @@ public sealed class SqliteAgentRunHistoryStore : IAgentRunHistoryStore
                 .ToArray();
             try
             {
-                var json = JsonSerializer.Serialize(completed, JsonOptions);
+                var json = JsonSerializer.Serialize(completed, AppIndentedJsonContext.Default.AgentRuntimeRunSnapshotArray);
                 _store.Write(Collection, "completed", json);
             }
             catch
@@ -112,7 +110,7 @@ public sealed class SqliteAgentRunHistoryStore : IAgentRunHistoryStore
                     return [];
 
                 var now = DateTimeOffset.UtcNow;
-                return JsonSerializer.Deserialize<List<AgentRunRecoveryState>>(json, JsonOptions)
+                return JsonSerializer.Deserialize(json, AppIndentedJsonContext.Default.ListAgentRunRecoveryState)
                     ?.Select(NormalizeRecovery)
                     .Where(recovery => IsValidRecovery(recovery, now))
                     .OrderByDescending(run => run.Snapshot.StartedAtUtc)
@@ -143,7 +141,7 @@ public sealed class SqliteAgentRunHistoryStore : IAgentRunHistoryStore
                 .ToArray();
             try
             {
-                var json = JsonSerializer.Serialize(recoverable, JsonOptions);
+                var json = JsonSerializer.Serialize(recoverable, AppIndentedJsonContext.Default.AgentRunRecoveryStateArray);
                 var encrypted = PasswordEncryptionService.Encrypt(json);
                 _store.Write(Collection, "recovery", encrypted);
             }
@@ -215,7 +213,7 @@ public sealed class SqliteAgentRunHistoryStore : IAgentRunHistoryStore
     {
         try
         {
-            return JsonSerializer.Deserialize<List<AgentRuntimeRunSnapshot>>(json, JsonOptions) != null;
+            return JsonSerializer.Deserialize(json, AppIndentedJsonContext.Default.ListAgentRuntimeRunSnapshot) != null;
         }
         catch (JsonException)
         {
@@ -231,7 +229,7 @@ public sealed class SqliteAgentRunHistoryStore : IAgentRunHistoryStore
 
         try
         {
-            return JsonSerializer.Deserialize<List<AgentRunRecoveryState>>(json, JsonOptions) != null;
+            return JsonSerializer.Deserialize(json, AppIndentedJsonContext.Default.ListAgentRunRecoveryState) != null;
         }
         catch (JsonException)
         {

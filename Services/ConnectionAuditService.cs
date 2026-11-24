@@ -168,7 +168,7 @@ public sealed class ConnectionAuditService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var exportEntries = entries ?? ReadRecent();
-        var json = JsonSerializer.Serialize(exportEntries, AppJsonOptions.Indented);
+        var json = JsonSerializer.Serialize(exportEntries, AppIndentedJsonContext.Default.IReadOnlyListConnectionAuditEntry);
         File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
     }
 
@@ -197,14 +197,14 @@ public sealed class ConnectionAuditService
 
     private void SaveUnsafe(IReadOnlyList<ConnectionAuditEntry> entries)
     {
-        _store.Write("connection_audit", "entries", JsonSerializer.Serialize(entries, AppJsonOptions.Default));
+        _store.Write("connection_audit", "entries", JsonSerializer.Serialize(entries, AppJsonContext.Default.IReadOnlyListConnectionAuditEntry));
     }
 
     private static List<ConnectionAuditEntry>? TryDeserialize(string json)
     {
         try
         {
-            return JsonSerializer.Deserialize<List<ConnectionAuditEntry>>(json, AppJsonOptions.Default);
+            return JsonSerializer.Deserialize(json, AppJsonContext.Default.ListConnectionAuditEntry);
         }
         catch (JsonException)
         {

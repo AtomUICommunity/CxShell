@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace CxShell.Services.Agent;
@@ -17,8 +18,6 @@ public sealed class AgentRuntimeStreamTransport :
 {
     public const int MaximumPendingRequests = 64;
     private const int ReadBufferSize = 16 * 1024;
-
-    private static readonly JsonSerializerOptions JsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
 
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
@@ -118,8 +117,12 @@ public sealed class AgentRuntimeStreamTransport :
         var cancellationRequest = new RuntimeRequestEnvelope(
             $"cxshell-cancel-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}-{sequence}",
             AgentRuntimeMethodNames.RequestCancel,
-            JsonSerializer.SerializeToElement(new { requestId = normalizedRequestId }, JsonOptions));
-        var requestJson = JsonSerializer.Serialize(cancellationRequest, JsonOptions);
+            JsonSerializer.SerializeToElement(
+                new JsonObject { ["requestId"] = normalizedRequestId },
+                AppCamelCaseJsonContext.Default.JsonObject));
+        var requestJson = JsonSerializer.Serialize(
+            cancellationRequest,
+            AppCamelCaseJsonContext.Default.AgentRuntimeStreamRequestEnvelope);
         await SendAsync(requestJson, cancellationToken).ConfigureAwait(false);
     }
 
@@ -214,7 +217,7 @@ public sealed class AgentRuntimeStreamTransport :
             type.ValueKind == JsonValueKind.String &&
             string.Equals(type.GetString(), "event", StringComparison.Ordinal))
         {
-            var @event = JsonSerializer.Deserialize<AgentRuntimeEventEnvelope>(json, JsonOptions)
+            var @event = JsonSerializer.Deserialize(json, AppCamelCaseJsonContext.Default.AgentRuntimeEventEnvelope)
                 ?? throw new AgentRuntimeProtocolException("Runtime event frame is invalid.");
             PublishEvent(@event);
             return;

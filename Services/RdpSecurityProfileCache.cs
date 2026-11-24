@@ -85,7 +85,7 @@ internal static class RdpSecurityProfileCache
                 var directory = Path.GetDirectoryName(CachePath);
                 if (!string.IsNullOrEmpty(directory))
                     Directory.CreateDirectory(directory);
-                File.WriteAllText(CachePath, JsonSerializer.Serialize(_profiles));
+                File.WriteAllText(CachePath, JsonSerializer.Serialize(_profiles, AppJsonContext.Default.DictionaryStringString));
             }
             catch
             {
@@ -112,7 +112,7 @@ internal static class RdpSecurityProfileCache
         {
             if (File.Exists(CachePath))
             {
-                var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(CachePath));
+                var parsed = JsonSerializer.Deserialize(File.ReadAllText(CachePath), AppJsonContext.Default.DictionaryStringString);
                 if (parsed != null)
                 {
                     foreach (var pair in parsed)

@@ -700,7 +700,6 @@
                                            IsChecked="{Binding EnableLoginScriptRules, Mode=TwoWay}"/>
 
                             <atom:DataGrid x:Name="LoginScriptRulesGrid"
-                                           x:CompileBindings="False"
                                            Grid.Row="2"
                                            AutoGenerateColumns="False"
                                            IsReadOnly="True"
@@ -712,10 +711,10 @@
                                            CanUserResizeColumns="True"
                                            >
                                 <atom:DataGrid.Columns>
-                                    <atom:DataGridTextColumn Header="Expect" Binding="{Binding Expect}" Width="160"/>
-                                    <atom:DataGridTextColumn Header="Send" Binding="{Binding SendDisplay}" Width="360"/>
-                                    <atom:DataGridTextColumn Header="Match" Binding="{Binding MatchModeDisplay}" Width="90"/>
-                                    <atom:DataGridTextColumn Header="Mode" Binding="{Binding TriggerModeDisplay}" Width="110"/>
+                                    <atom:DataGridTextColumn x:DataType="models:LoginScriptRule" Header="Expect" Binding="{Binding Expect}" Width="160"/>
+                                    <atom:DataGridTextColumn x:DataType="models:LoginScriptRule" Header="Send" Binding="{Binding SendDisplay}" Width="360"/>
+                                    <atom:DataGridTextColumn x:DataType="models:LoginScriptRule" Header="Match" Binding="{Binding MatchModeDisplay}" Width="90"/>
+                                    <atom:DataGridTextColumn x:DataType="models:LoginScriptRule" Header="Mode" Binding="{Binding TriggerModeDisplay}" Width="110"/>
                                 </atom:DataGrid.Columns>
                             </atom:DataGrid>
 
@@ -1069,7 +1068,6 @@
                                                ToolTip.Tip="{Binding AutoRestoreSshTunnelsDescriptionText}"/>
 
                                 <atom:DataGrid x:Name="SshTunnelRulesGrid"
-                                               x:CompileBindings="False"
                                                Grid.Row="6"
                                                Grid.ColumnSpan="5"
                                                AutoGenerateColumns="False"
@@ -1078,10 +1076,10 @@
                                                GridLinesVisibility="Horizontal"
                                                CanUserResizeColumns="True">
                                     <atom:DataGrid.Columns>
-                                        <atom:DataGridTextColumn Header="{Binding [UiText.052], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding TypeDisplay}" Width="150"/>
-                                        <atom:DataGridTextColumn Header="{Binding [UiText.053], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding ListenPortDisplay}" Width="120"/>
-                                        <atom:DataGridTextColumn Header="{Binding [UiText.054], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding TargetDisplay}" Width="200"/>
-                                        <atom:DataGridTextColumn Header="{Binding [UiText.055], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding Description}" Width="260"/>
+                                        <atom:DataGridTextColumn x:DataType="models:SshTunnelRule" Header="{Binding [UiText.052], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding TypeDisplay}" Width="150"/>
+                                        <atom:DataGridTextColumn x:DataType="models:SshTunnelRule" Header="{Binding [UiText.053], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding ListenPortDisplay}" Width="120"/>
+                                        <atom:DataGridTextColumn x:DataType="models:SshTunnelRule" Header="{Binding [UiText.054], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding TargetDisplay}" Width="200"/>
+                                        <atom:DataGridTextColumn x:DataType="models:SshTunnelRule" Header="{Binding [UiText.055], Source={x:Static services:LocalizationService.Shared}}" Binding="{Binding Description}" Width="260"/>
                                     </atom:DataGrid.Columns>
                                 </atom:DataGrid>
 

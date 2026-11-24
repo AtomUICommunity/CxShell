@@ -70,7 +70,7 @@ public class SessionStorageService
             QuickSessionIds = data.QuickSessionIds,
             ExportedAt = data.ExportedAt
         };
-        var json = System.Text.Json.JsonSerializer.Serialize(persisted, AppJsonOptions.Default);
+        var json = System.Text.Json.JsonSerializer.Serialize(persisted, AppJsonContext.Default.SessionData);
         _store.Write("sessions", "default", json);
     }
 
@@ -78,7 +78,7 @@ public class SessionStorageService
     {
         try
         {
-            return System.Text.Json.JsonSerializer.Deserialize<SessionData>(json, AppJsonOptions.Default);
+            return System.Text.Json.JsonSerializer.Deserialize(json, AppJsonContext.Default.SessionData);
         }
         catch (System.Text.Json.JsonException)
         {

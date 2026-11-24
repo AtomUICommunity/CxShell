@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using AtomUI.Desktop.Controls;
 using Avalonia.Data;
+using CxShell.Models;
 
 namespace CxShell.Controls;
 
@@ -12,11 +14,15 @@ namespace CxShell.Controls;
 /// keeps the source's row keys mapped to the application's item instances.
 /// This is deliberately a data-source helper, not a replacement DataGrid.
 /// </summary>
-public sealed class DataGridSourceAdapter<T> : IDisposable
+public sealed class DataGridSourceAdapter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T> : IDisposable
 {
+    private static readonly string[] NestedKeyPropertyNames = ["Session", "Entry", "Recording"];
+    private static readonly string[] DirectKeyPropertyNames = ["Id", "Key", "FullPath", "Path", "Name"];
     private static readonly IComparer<object?> ObjectComparer = Comparer<object?>.Create(CompareValues);
     private readonly IReadOnlyList<T> _items;
     private readonly Dictionary<DataGridRowKey, T> _itemsByKey = new();
+    private readonly (string Name, PropertyInfo Property)? _nestedKeyProperty;
+    private readonly (string Name, PropertyInfo Property)[] _directKeyProperties;
     private readonly DataGridLocalSource<T> _source;
     private bool _disposed;
 
@@ -26,13 +32,33 @@ public sealed class DataGridSourceAdapter<T> : IDisposable
         _items = snapshot ? items.ToArray() : items;
 
         var descriptor = DataGridLocalSourceDescriptor.For<T>(GetRowKey);
+        var propertiesByName = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
         foreach (var property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (property.GetMethod == null || property.GetIndexParameters().Length != 0)
                 continue;
 
+            propertiesByName.TryAdd(property.Name, property);
             AddReflectedField(descriptor, property);
         }
+
+        foreach (var nestedName in NestedKeyPropertyNames)
+        {
+            if (propertiesByName.TryGetValue(nestedName, out var nestedProp))
+            {
+                _nestedKeyProperty = (nestedName, nestedProp);
+                break;
+            }
+        }
+
+        var directProps = new List<(string Name, PropertyInfo Property)>(DirectKeyPropertyNames.Length);
+        foreach (var keyName in DirectKeyPropertyNames)
+        {
+            if (propertiesByName.TryGetValue(keyName, out var directProp))
+                directProps.Add((keyName, directProp));
+        }
+
+        _directKeyProperties = directProps.ToArray();
 
         _source = DataGridLocalSource<T>.Create(
             _items,
@@ -257,28 +283,35 @@ public sealed class DataGridSourceAdapter<T> : IDisposable
         _ => null
     };
 
-    private static string GetStableKeyText(T item)
+    private string GetStableKeyText(T item)
     {
         if (item == null)
             return "null";
 
-        var type = item.GetType();
-        foreach (var nestedPropertyName in new[] { "Session", "Entry", "Recording" })
+        var typeName = item.GetType().FullName;
+        if (_nestedKeyProperty is { } nestedProp)
         {
-            var nested = type.GetProperty(nestedPropertyName, BindingFlags.Public | BindingFlags.Instance)?.GetValue(item);
-            var nestedId = nested?.GetType().GetProperty("Id", BindingFlags.Public | BindingFlags.Instance)?.GetValue(nested);
+            var nested = nestedProp.Property.GetValue(item);
+            var nestedId = TryGetNestedId(nested);
             if (nestedId != null)
-                return $"{type.FullName}:{nestedPropertyName}:{nestedId}:{RuntimeHelpers.GetHashCode(item)}";
+                return $"{typeName}:{nestedProp.Name}:{nestedId}:{RuntimeHelpers.GetHashCode(item)}";
         }
 
-        foreach (var propertyName in new[] { "Id", "Key", "FullPath", "Path", "Name" })
+        foreach (var (propertyName, property) in _directKeyProperties)
         {
-            var property = type.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
-            var value = property?.GetValue(item);
+            var value = property.GetValue(item);
             if (value != null && !string.IsNullOrWhiteSpace(value.ToString()))
-                return $"{type.FullName}:{propertyName}:{value}:{RuntimeHelpers.GetHashCode(item)}";
+                return $"{typeName}:{propertyName}:{value}:{RuntimeHelpers.GetHashCode(item)}";
         }
 
-        return $"{type.FullName}:{RuntimeHelpers.GetHashCode(item)}";
+        return $"{typeName}:{RuntimeHelpers.GetHashCode(item)}";
     }
+
+    private static object? TryGetNestedId(object? nested) => nested switch
+    {
+        SessionInfo session => session.Id,
+        ConnectionAuditEntry entry => entry.Id,
+        SessionRecording recording => recording.Id,
+        _ => null
+    };
 }

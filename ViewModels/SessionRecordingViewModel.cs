@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.ObjectModel;
 using System.Text;
 using System.Text.Json;
@@ -255,22 +256,28 @@ public sealed partial class SessionRecordingViewModel : ObservableObject, IDispo
             return string.Empty;
 
         var builder = new StringBuilder();
-        builder.AppendLine(JsonSerializer.Serialize(new
-        {
-            version = 2,
-            width = recording.Columns,
-            height = recording.Rows,
-            timestamp = recording.StartedAtUtc.ToUnixTimeSeconds(),
-            title = SelectedRecording?.Label
-        }));
+        var header = new AsciicastHeader(
+            2,
+            recording.Columns,
+            recording.Rows,
+            recording.StartedAtUtc.ToUnixTimeSeconds(),
+            SelectedRecording?.Label);
+        builder.AppendLine(JsonSerializer.Serialize(header, AppCamelCaseJsonContext.Default.AsciicastHeader));
+
+        var buffer = new ArrayBufferWriter<byte>(256);
         foreach (var chunk in _chunks)
         {
-            builder.AppendLine(JsonSerializer.Serialize(new object[]
+            buffer.Clear();
+            using (var writer = new Utf8JsonWriter(buffer))
             {
-                chunk.OffsetMilliseconds / 1000.0,
-                "o",
-                Encoding.UTF8.GetString(chunk.Data)
-            }));
+                writer.WriteStartArray();
+                writer.WriteNumberValue(chunk.OffsetMilliseconds / 1000.0);
+                writer.WriteStringValue("o");
+                writer.WriteStringValue(Encoding.UTF8.GetString(chunk.Data));
+                writer.WriteEndArray();
+            }
+
+            builder.AppendLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
         }
 
         return builder.ToString();

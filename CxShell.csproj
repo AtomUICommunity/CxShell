@@ -20,6 +20,32 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
+    <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+        <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+        <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+        <StripSymbols>true</StripSymbols>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(PublishAot)' == 'true'">
+        <TrimmerRootDescriptor Include="ILLink.Descriptors.xml" />
+        <TrimmerRootAssembly Include="CxShell" />
+        <TrimmerRootAssembly Include="AtomUI.Core" />
+        <TrimmerRootAssembly Include="AtomUI.Controls" />
+        <TrimmerRootAssembly Include="AtomUI.Controls.Shared" />
+        <TrimmerRootAssembly Include="AtomUI.Desktop.Controls" />
+        <TrimmerRootAssembly Include="AtomUI.Desktop.Controls.ColorPicker" />
+        <TrimmerRootAssembly Include="AtomUI.Desktop.Controls.DataGrid" />
+        <TrimmerRootAssembly Include="AtomUI.Icons.AntDesign" />
+        <TrimmerRootAssembly Include="AtomUI.DesignLanguages.AntDesign" />
+        <TrimmerRootAssembly Include="AtomUI.Controls.Themes.AntDesign" />
+        <TrimmerRootAssembly Include="AtomUI.Desktop.Controls.Themes.AntDesign" />
+        <TrimmerRootAssembly Include="AtomUI.Desktop.Controls.ColorPicker.Themes.AntDesign" />
+        <TrimmerRootAssembly Include="AtomUI.Desktop.Controls.DataGrid.Themes.AntDesign" />
+        <TrimmerRootAssembly Include="ReactiveUI" />
+        <TrimmerRootAssembly Include="ReactiveUI.Avalonia" />
+        <TrimmerRootAssembly Include="LiveMarkdown.Avalonia" />
+    </ItemGroup>
+
     <ItemGroup>
         <None Update="LICENSE" Pack="true" PackagePath="LICENSE" />
         <None Update="ThirdParty/VelaShell.XServer/LICENSE" Link="licenses/VelaShell.XServer.LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -93,11 +119,11 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
-        <None Include="runtimes/**/native/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <None Include="runtimes/**/native/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
-        <None Include="runtimes/$(RuntimeIdentifier)/native/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <None Include="runtimes/$(RuntimeIdentifier)/native/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
 
     <Import Project="native\CxPtyBridge\CxPtyBridge.targets" />

@@ -4,6 +4,7 @@
              xmlns:antdicons="https://atomui.net/icons/antdesign"
              xmlns:vm="using:CxShell.ViewModels"
              x:Class="CxShell.Views.ConnectionAuditPage"
+             x:Name="AuditPageRoot"
              x:DataType="vm:ConnectionAuditViewModel">
     <UserControl.Styles>
         <Style Selector="atom|DataGrid.connection-audit-grid atom|DataGridCell">
@@ -43,7 +44,6 @@
 
         <Grid Grid.Row="1" Margin="0,14">
             <atom:DataGrid x:Name="AuditGrid"
-                           x:CompileBindings="False"
                            Classes="connection-audit-grid"
                            AutoGenerateColumns="False"
                            IsReadOnly="True"
@@ -54,12 +54,12 @@
                            CanUserSortColumns="True"
                            >
                 <atom:DataGrid.Columns>
-                    <atom:DataGridTextColumn Header="{Binding ColumnTimeText}" Binding="{Binding TimestampText}" Width="160"/>
-                    <atom:DataGridTextColumn Header="{Binding ColumnSessionText}" Binding="{Binding SessionText}" Width="170"/>
-                    <atom:DataGridTextColumn Header="{Binding ColumnEndpointText}" Binding="{Binding EndpointText}" Width="240"/>
-                    <atom:DataGridTextColumn Header="{Binding ColumnProtocolText}" Binding="{Binding ProtocolText}" Width="90"/>
-                    <atom:DataGridTextColumn Header="{Binding ColumnEventText}" Binding="{Binding EventText}" Width="110"/>
-                    <atom:DataGridTextColumn Header="{Binding ColumnDetailText}" Binding="{Binding Detail}" Width="1*"/>
+                    <atom:DataGridTextColumn x:DataType="vm:ConnectionAuditEntryViewModel" Header="{Binding #AuditPageRoot.((vm:ConnectionAuditViewModel)DataContext).ColumnTimeText}" Binding="{Binding TimestampText}" Width="160"/>
+                    <atom:DataGridTextColumn x:DataType="vm:ConnectionAuditEntryViewModel" Header="{Binding #AuditPageRoot.((vm:ConnectionAuditViewModel)DataContext).ColumnSessionText}" Binding="{Binding SessionText}" Width="170"/>
+                    <atom:DataGridTextColumn x:DataType="vm:ConnectionAuditEntryViewModel" Header="{Binding #AuditPageRoot.((vm:ConnectionAuditViewModel)DataContext).ColumnEndpointText}" Binding="{Binding EndpointText}" Width="240"/>
+                    <atom:DataGridTextColumn x:DataType="vm:ConnectionAuditEntryViewModel" Header="{Binding #AuditPageRoot.((vm:ConnectionAuditViewModel)DataContext).ColumnProtocolText}" Binding="{Binding ProtocolText}" Width="90"/>
+                    <atom:DataGridTextColumn x:DataType="vm:ConnectionAuditEntryViewModel" Header="{Binding #AuditPageRoot.((vm:ConnectionAuditViewModel)DataContext).ColumnEventText}" Binding="{Binding EventText}" Width="110"/>
+                    <atom:DataGridTextColumn x:DataType="vm:ConnectionAuditEntryViewModel" Header="{Binding #AuditPageRoot.((vm:ConnectionAuditViewModel)DataContext).ColumnDetailText}" Binding="{Binding Detail}" Width="1*"/>
                 </atom:DataGrid.Columns>
             </atom:DataGrid>
 

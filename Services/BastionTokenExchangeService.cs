@@ -51,7 +51,7 @@ public static class BastionTokenExchangeService
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new StringContent(
-                JsonSerializer.Serialize(new TokenExchangeRequest(token), AppJsonOptions.Default),
+                JsonSerializer.Serialize(new TokenExchangeRequest(token), AppJsonContext.Default.TokenExchangeRequest),
                 Encoding.UTF8,
                 "application/json")
         };

@@ -16,8 +16,6 @@ public sealed class AgentRuntimeSessionAdapter :
 {
     public const string ModuleName = "session-gateway";
 
-    private static readonly JsonSerializerOptions JsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
-
     private readonly IAgentSessionGateway _gateway;
     private readonly Func<AgentProviderSettings?> _providerSettings;
     private readonly Func<AgentWebSettings?> _webSettings;
@@ -1150,7 +1148,7 @@ public sealed class AgentRuntimeSessionAdapter :
         {
             RequestId = requestId,
             Ok = true,
-            Result = JsonSerializer.SerializeToElement(result, JsonOptions)
+            Result = AppJsonOptions.SerializeCamelCaseToElement(result)
         };
 
     private static AgentRuntimeResponse Error(string requestId, string errorCode, string error)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -297,6 +298,7 @@ internal sealed class SshAgentForwardingService : IDisposable
         stream.Write(value, 0, value.Length);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Renci.SshNet internal members are preserved via ILLink.Descriptors.xml.")]
     private void AttachSessionEvent(string eventName, string handlerName)
     {
         if (_session == null)
@@ -312,6 +314,7 @@ internal sealed class SshAgentForwardingService : IDisposable
         _eventHandlers.Add((eventInfo, handler));
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Renci.SshNet internal members are preserved via ILLink.Descriptors.xml.")]
     private void SendMessage(Message message)
     {
         if (_session == null)
@@ -325,11 +328,13 @@ internal sealed class SshAgentForwardingService : IDisposable
         method?.Invoke(_session, [message]);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Renci.SshNet internal members are preserved via ILLink.Descriptors.xml.")]
     private static T? GetMessage<T>(EventArgs args) where T : class
     {
         return args.GetType().GetProperty("Message")?.GetValue(args) as T;
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Renci.SshNet internal members are preserved via ILLink.Descriptors.xml.")]
     private static object? GetPrivateField(object instance, string name)
     {
         return instance.GetType()
@@ -337,6 +342,7 @@ internal sealed class SshAgentForwardingService : IDisposable
             ?.GetValue(instance);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Renci.SshNet internal members are preserved via ILLink.Descriptors.xml.")]
     private static uint GetUIntProperty(object instance, string name)
     {
         return (uint)(instance.GetType()

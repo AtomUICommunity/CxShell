@@ -8,8 +8,6 @@ public static class SessionTransferService
     public const string StorageFormat = "CxShell.Session";
     public const string Format = "CxShell.SessionExport";
 
-    private static readonly JsonSerializerOptions JsonOptions = AppJsonOptions.Indented;
-
     public static void Export(string path, IEnumerable<SessionGroup> groups, IEnumerable<SessionInfo> sessions)
     {
         var selectedSessions = sessions.ToList();
@@ -41,7 +39,7 @@ public static class SessionTransferService
             QuickSessionIds = new List<Guid>()
         };
 
-        var json = JsonSerializer.Serialize(package, JsonOptions);
+        var json = JsonSerializer.Serialize(package, AppIndentedJsonContext.Default.SessionData);
         File.WriteAllText(path, json);
     }
 
@@ -49,7 +47,7 @@ public static class SessionTransferService
     {
         var json = File.ReadAllText(path);
 
-        var package = JsonSerializer.Deserialize<SessionData>(json, AppJsonOptions.Default)
+        var package = JsonSerializer.Deserialize(json, AppJsonContext.Default.SessionData)
                       ?? throw new InvalidDataException("The session export file is empty.");
 
         if ((!string.Equals(package.Format, Format, StringComparison.Ordinal) &&
@@ -116,8 +114,8 @@ public static class SessionTransferService
 
     private static SessionInfo CloneSessionForExport(SessionInfo source)
     {
-        var json = JsonSerializer.Serialize(source, JsonOptions);
-        var clone = JsonSerializer.Deserialize<SessionInfo>(json, AppJsonOptions.Default)
+        var json = JsonSerializer.Serialize(source, AppIndentedJsonContext.Default.SessionInfo);
+        var clone = JsonSerializer.Deserialize(json, AppJsonContext.Default.SessionInfo)
                     ?? throw new InvalidDataException("Failed to copy a session for export.");
 
         clone.Password = KeepEncryptedOrEmpty(clone.Password);

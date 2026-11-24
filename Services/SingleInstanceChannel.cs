@@ -392,7 +392,7 @@ public sealed class SingleInstanceChannel : IDisposable
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(
             new CommandLineHandoffService.HandoffPayload(args),
-            AppJsonOptions.Default);
+            AppJsonContext.Default.HandoffPayload);
         return Convert.ToBase64String(json);
     }
 
@@ -405,9 +405,9 @@ public sealed class SingleInstanceChannel : IDisposable
         try
         {
             var json = Convert.FromBase64String(payload.Trim());
-            var decoded = JsonSerializer.Deserialize<CommandLineHandoffService.HandoffPayload>(
+            var decoded = JsonSerializer.Deserialize(
                 json,
-                AppJsonOptions.Default);
+                AppJsonContext.Default.HandoffPayload);
             if (decoded == null)
                 return false;
 

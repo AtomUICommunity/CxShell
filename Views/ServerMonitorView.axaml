@@ -6,6 +6,7 @@
              xmlns:vm="using:CxShell.ViewModels"
              xmlns:models="using:CxShell.Models"
              xmlns:controls="using:CxShell.Controls"
+             xmlns:views="using:CxShell.Views"
              x:Class="CxShell.Views.ServerMonitorView"
              x:DataType="vm:ServerMonitorViewModel"
              Background="{atom:SharedTokenResource ColorBgLayout}"
@@ -54,8 +55,8 @@
                                  BorderThickness="0"
                                  Content="×"
                                  FontSize="18"
-                                 Command="{Binding $parent[UserControl].PanelCloseCommand, x:CompileBindings=False}"
-                                 IsVisible="{Binding $parent[UserControl].IsPanelCloseButtonVisible, x:CompileBindings=False}"
+                                 Command="{Binding $parent[views:ServerMonitorView].PanelCloseCommand}"
+                                 IsVisible="{Binding $parent[views:ServerMonitorView].IsPanelCloseButtonVisible}"
                                  HorizontalAlignment="Right"
                                  VerticalAlignment="Top"
                                  HorizontalContentAlignment="Center"
@@ -238,19 +239,19 @@
                                Foreground="{atom:SharedTokenResource ColorTextTertiary}" FontWeight="Bold"/>
                     <ItemsControl ItemsSource="{Binding DiskIo}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="models:DiskIoInfo">
+                            <DataTemplate DataType="models:DiskIoInfo" x:DataType="models:DiskIoInfo">
                                 <Grid ColumnDefinitions="50,*,*" Margin="0,2">
                                     <TextBlock Grid.Column="0"
                                                Text="{Binding Device}"
                                                FontSize="10" Foreground="{atom:SharedTokenResource ColorTextSecondary}"
                                                VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" Spacing="1">
-                                        <TextBlock Text="{Binding $parent[UserControl].DataContext.ReadText, x:CompileBindings=False}" FontSize="9" Foreground="{atom:SharedTokenResource ColorInfo}"/>
+                                        <TextBlock Text="{Binding $parent[views:ServerMonitorView].((vm:ServerMonitorViewModel)DataContext).ReadText}" FontSize="9" Foreground="{atom:SharedTokenResource ColorInfo}"/>
                                         <TextBlock FontSize="10" Foreground="{atom:SharedTokenResource ColorTextSecondary}"
                                                    Text="{Binding ReadFormatted}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="1">
-                                        <TextBlock Text="{Binding $parent[UserControl].DataContext.WriteText, x:CompileBindings=False}" FontSize="9" Foreground="{atom:SharedTokenResource ColorSuccess}"/>
+                                        <TextBlock Text="{Binding $parent[views:ServerMonitorView].((vm:ServerMonitorViewModel)DataContext).WriteText}" FontSize="9" Foreground="{atom:SharedTokenResource ColorSuccess}"/>
                                         <TextBlock FontSize="10" Foreground="{atom:SharedTokenResource ColorTextSecondary}"
                                                    Text="{Binding WriteFormatted}"/>
                                     </StackPanel>

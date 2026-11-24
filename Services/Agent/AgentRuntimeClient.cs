@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace CxShell.Services.Agent;
@@ -46,8 +47,6 @@ public interface IAgentRuntimeClient
 
 public sealed class AgentRuntimeClient : IAgentRuntimeClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
-
     private readonly IAgentRuntimeTransport _transport;
     private long _generatedRequestId;
 
@@ -62,9 +61,13 @@ public sealed class AgentRuntimeClient : IAgentRuntimeClient
         string? requestId = null,
         CancellationToken cancellationToken = default)
     {
-        object? parameters = protocol == null && protocolVersion == null
+        JsonObject? parameters = protocol == null && protocolVersion == null
             ? null
-            : new { protocol, protocolVersion };
+            : new JsonObject
+            {
+                ["protocol"] = protocol,
+                ["protocolVersion"] = protocolVersion
+            };
 
         return SendResultAsync<AgentRuntimeInitializeResult>(
             AgentRuntimeMethodNames.Initialize,
@@ -91,7 +94,7 @@ public sealed class AgentRuntimeClient : IAgentRuntimeClient
 
         return SendResultAsync<AgentRuntimeCapabilityResult>(
             AgentRuntimeMethodNames.CapabilitiesCheck,
-            new { capability },
+            new JsonObject { ["capability"] = capability },
             requestId,
             cancellationToken);
     }
@@ -108,9 +111,11 @@ public sealed class AgentRuntimeClient : IAgentRuntimeClient
             normalizedRequestId,
             normalizedMethod,
             parameters == null
-                ? JsonSerializer.SerializeToElement(new { }, JsonOptions)
-                : JsonSerializer.SerializeToElement(parameters, JsonOptions));
-        var requestJson = JsonSerializer.Serialize(request, JsonOptions);
+                ? AppJsonOptions.EmptyObjectElement
+                : AppJsonOptions.SerializeCamelCaseToElement(parameters));
+        var requestJson = JsonSerializer.Serialize(
+            request,
+            AppCamelCaseJsonContext.Default.AgentRuntimeClientRequestEnvelope);
 
         string responseJson;
         try
@@ -128,7 +133,7 @@ public sealed class AgentRuntimeClient : IAgentRuntimeClient
         AgentRuntimeResponse? response;
         try
         {
-            response = JsonSerializer.Deserialize<AgentRuntimeResponse>(responseJson, JsonOptions);
+            response = JsonSerializer.Deserialize(responseJson, AppCamelCaseJsonContext.Default.AgentRuntimeResponse);
         }
         catch (JsonException exception)
         {
@@ -167,7 +172,7 @@ public sealed class AgentRuntimeClient : IAgentRuntimeClient
 
         try
         {
-            return result.Deserialize<T>(JsonOptions)
+            return AppJsonOptions.DeserializeCamelCase<T>(result)
                 ?? throw new AgentRuntimeProtocolException(
                     $"Runtime response '{response.RequestId}' contained a null result.");
         }
@@ -190,7 +195,7 @@ public sealed class AgentRuntimeClient : IAgentRuntimeClient
 
         return SendResultAsync<AgentRuntimeRequestCancelResult>(
             AgentRuntimeMethodNames.RequestCancel,
-            new { requestId = normalizedRequestId },
+            new JsonObject { ["requestId"] = normalizedRequestId },
             cancellationRequestId,
             cancellationToken);
     }

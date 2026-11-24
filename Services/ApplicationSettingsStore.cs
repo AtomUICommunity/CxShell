@@ -11,7 +11,6 @@ namespace CxShell.Services;
 public sealed class ApplicationSettingsStore
 {
     private const string LegacyFileName = "application-settings.json";
-    private static readonly JsonSerializerOptions ComparisonJsonOptions = AppJsonOptions.Default;
     private readonly string _directory;
     private readonly string _path;
     private readonly SqliteAppDataStore _store;
@@ -48,16 +47,16 @@ public sealed class ApplicationSettingsStore
 
         try
         {
-            var loaded = JsonSerializer.Deserialize<ApplicationSettings>(payload, AppJsonOptions.Default);
+            var loaded = JsonSerializer.Deserialize(payload, AppJsonContext.Default.ApplicationSettings);
             if (loaded == null)
                 return Recover(fallback);
 
             using var document = JsonDocument.Parse(payload);
             var hasSchemaVersion = document.RootElement
                 .TryGetProperty(nameof(ApplicationSettings.SchemaVersion), out _);
-            var beforeNormalization = JsonSerializer.Serialize(loaded, ComparisonJsonOptions);
+            var beforeNormalization = JsonSerializer.Serialize(loaded, AppJsonContext.Default.ApplicationSettings);
             Normalize(loaded);
-            var afterNormalization = JsonSerializer.Serialize(loaded, ComparisonJsonOptions);
+            var afterNormalization = JsonSerializer.Serialize(loaded, AppJsonContext.Default.ApplicationSettings);
             if (!hasSchemaVersion || !string.Equals(
                     beforeNormalization,
                     afterNormalization,
@@ -81,7 +80,7 @@ public sealed class ApplicationSettingsStore
         ArgumentNullException.ThrowIfNull(settings);
 
         Normalize(settings);
-        var json = JsonSerializer.Serialize(settings, AppJsonOptions.Indented);
+        var json = JsonSerializer.Serialize(settings, AppIndentedJsonContext.Default.ApplicationSettings);
         _store.Write("application_settings", "default", json);
     }
 
@@ -200,7 +199,7 @@ public sealed class ApplicationSettingsStore
     {
         try
         {
-            return JsonSerializer.Deserialize<ApplicationSettings>(json, AppJsonOptions.Default);
+            return JsonSerializer.Deserialize(json, AppJsonContext.Default.ApplicationSettings);
         }
         catch (JsonException)
         {

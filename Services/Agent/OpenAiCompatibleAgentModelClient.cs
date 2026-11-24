@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CxShell.Models;
 using CxShell.Services;
 
@@ -51,17 +52,7 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
                 .ConfigureAwait(false);
         }
 
-        var body = new
-        {
-            model = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
-            messages = request.Messages.Select(ToWireMessage),
-            stream = false,
-            temperature = request.Temperature,
-            max_tokens = request.MaxTokens,
-            reasoning_effort = ToWireReasoningEffort(request.ReasoningEffort),
-            tools = request.Tools?.Select(ToWireTool),
-            tool_choice = request.Tools is { Count: > 0 } ? "auto" : null
-        };
+        var body = BuildChatRequestBody(provider, request, stream: false);
 
         using var httpRequest = new HttpRequestMessage(
             HttpMethod.Post,
@@ -138,18 +129,7 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         Action<AgentModelStreamChunk> onChunk,
         CancellationToken cancellationToken)
     {
-        var body = new
-        {
-            model = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
-            messages = request.Messages.Select(ToWireMessage),
-            stream = true,
-            stream_options = new { include_usage = true },
-            temperature = request.Temperature,
-            max_tokens = request.MaxTokens,
-            reasoning_effort = ToWireReasoningEffort(request.ReasoningEffort),
-            tools = request.Tools?.Select(ToWireTool),
-            tool_choice = request.Tools is { Count: > 0 } ? "auto" : null
-        };
+        var body = BuildChatRequestBody(provider, request, stream: true);
 
         using var httpRequest = new HttpRequestMessage(
             HttpMethod.Post,
@@ -224,18 +204,7 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         Action<AgentModelStreamChunk> onChunk,
         CancellationToken cancellationToken)
     {
-        var body = new
-        {
-            model = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
-            input = request.Messages.SelectMany(ToResponsesInput).ToList(),
-            stream = true,
-            store = false,
-            temperature = request.Temperature,
-            max_output_tokens = request.MaxTokens,
-            reasoning = BuildResponsesReasoning(request.ReasoningEffort),
-            tools = request.Tools?.Select(ToResponsesTool),
-            tool_choice = request.Tools is { Count: > 0 } ? "auto" : null
-        };
+        var body = BuildResponsesRequestBody(provider, request, stream: true);
 
         using var httpRequest = new HttpRequestMessage(
             HttpMethod.Post,
@@ -501,7 +470,7 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
 
     private static HttpRequestMessage CreateAnthropicRequest(
         AgentProviderSettings provider,
-        object body,
+        JsonObject body,
         string accept)
     {
         var request = new HttpRequestMessage(
@@ -519,7 +488,50 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         return request;
     }
 
-    private static object BuildAnthropicRequestBody(
+    private static JsonObject BuildChatRequestBody(
+        AgentProviderSettings provider,
+        AgentModelRequest request,
+        bool stream)
+    {
+        var body = new JsonObject
+        {
+            ["model"] = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
+            ["messages"] = ToJsonArray(request.Messages.Select(ToWireMessage)),
+            ["stream"] = stream
+        };
+        if (stream)
+            body["stream_options"] = new JsonObject { ["include_usage"] = true };
+        SetIfNotNull(body, "temperature", request.Temperature);
+        SetIfNotNull(body, "max_tokens", request.MaxTokens);
+        SetIfNotNull(body, "reasoning_effort", ToWireReasoningEffort(request.ReasoningEffort));
+        SetIfNotNull(body, "tools", request.Tools == null ? null : ToJsonArray(request.Tools.Select(ToWireTool)));
+        if (request.Tools is { Count: > 0 })
+            body["tool_choice"] = "auto";
+        return body;
+    }
+
+    private static JsonObject BuildResponsesRequestBody(
+        AgentProviderSettings provider,
+        AgentModelRequest request,
+        bool stream)
+    {
+        var body = new JsonObject
+        {
+            ["model"] = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
+            ["input"] = ToJsonArray(request.Messages.SelectMany(ToResponsesInput)),
+            ["stream"] = stream,
+            ["store"] = false
+        };
+        SetIfNotNull(body, "temperature", request.Temperature);
+        SetIfNotNull(body, "max_output_tokens", request.MaxTokens);
+        SetIfNotNull(body, "reasoning", BuildResponsesReasoning(request.ReasoningEffort));
+        SetIfNotNull(body, "tools", request.Tools == null ? null : ToJsonArray(request.Tools.Select(ToResponsesTool)));
+        if (request.Tools is { Count: > 0 })
+            body["tool_choice"] = "auto";
+        return body;
+    }
+
+    private static JsonObject BuildAnthropicRequestBody(
         AgentProviderSettings provider,
         AgentModelRequest request,
         bool stream)
@@ -529,20 +541,22 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
             .Select(message => message.Content)
             .Where(content => !string.IsNullOrWhiteSpace(content))
             .ToArray();
-        return new
+        var body = new JsonObject
         {
-            model = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
-            max_tokens = request.MaxTokens is > 0 ? request.MaxTokens.Value : 4096,
-            system = system.Length == 0 ? null : string.Join("\n\n", system),
-            messages = request.Messages
-                .Where(message => !string.Equals(message.Role, "system", StringComparison.OrdinalIgnoreCase))
-                .Select(ToAnthropicMessage),
-            stream,
-            temperature = request.Temperature,
-            tools = request.Tools?.Select(ToAnthropicTool),
-            thinking = BuildAnthropicThinking(request.ReasoningEffort),
-            tool_choice = request.Tools is { Count: > 0 } ? new { type = "auto" } : null
+            ["model"] = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
+            ["max_tokens"] = request.MaxTokens is > 0 ? request.MaxTokens.Value : 4096
         };
+        SetIfNotNull(body, "system", system.Length == 0 ? null : string.Join("\n\n", system));
+        body["messages"] = ToJsonArray(request.Messages
+            .Where(message => !string.Equals(message.Role, "system", StringComparison.OrdinalIgnoreCase))
+            .Select(ToAnthropicMessage));
+        body["stream"] = stream;
+        SetIfNotNull(body, "temperature", request.Temperature);
+        SetIfNotNull(body, "tools", request.Tools == null ? null : ToJsonArray(request.Tools.Select(ToAnthropicTool)));
+        SetIfNotNull(body, "thinking", BuildAnthropicThinking(request.ReasoningEffort));
+        if (request.Tools is { Count: > 0 })
+            body["tool_choice"] = new JsonObject { ["type"] = "auto" };
+        return body;
     }
 
     private static string? ToWireReasoningEffort(AgentReasoningEffort effort)
@@ -554,18 +568,18 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
             _ => null
         };
 
-    private static object? BuildResponsesReasoning(AgentReasoningEffort effort)
+    private static JsonObject? BuildResponsesReasoning(AgentReasoningEffort effort)
         => effort == AgentReasoningEffort.None
             ? null
-            : new { effort = ToWireReasoningEffort(effort) };
+            : new JsonObject { ["effort"] = ToWireReasoningEffort(effort) };
 
-    private static object? BuildAnthropicThinking(AgentReasoningEffort effort)
+    private static JsonObject? BuildAnthropicThinking(AgentReasoningEffort effort)
         => effort == AgentReasoningEffort.None
             ? null
-            : new
+            : new JsonObject
             {
-                type = "enabled",
-                budget_tokens = effort switch
+                ["type"] = "enabled",
+                ["budget_tokens"] = effort switch
                 {
                     AgentReasoningEffort.Low => 1024,
                     AgentReasoningEffort.Medium => 4096,
@@ -573,84 +587,86 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
                 }
             };
 
-    private static object ToAnthropicMessage(AgentChatMessage message)
+    private static JsonObject ToAnthropicMessage(AgentChatMessage message)
     {
         var role = message.Role.Trim().ToLowerInvariant();
         if (role == "tool")
         {
-            return new
+            var toolResult = new JsonObject
             {
-                role = "user",
-                content = new[]
-                {
-                    new
-                    {
-                        type = "tool_result",
-                        tool_use_id = message.ToolCallId,
-                        content = message.Content
-                    }
-                }
+                ["type"] = "tool_result"
+            };
+            SetIfNotNull(toolResult, "tool_use_id", message.ToolCallId);
+            SetIfNotNull(toolResult, "content", message.Content);
+            return new JsonObject
+            {
+                ["role"] = "user",
+                ["content"] = new JsonArray(toolResult)
             };
         }
 
         if (role == "assistant" && message.ToolCalls is { Count: > 0 })
         {
-            var blocks = new List<object>();
+            var blocks = new JsonArray();
             if (!string.IsNullOrWhiteSpace(message.Content))
-                blocks.Add(new { type = "text", text = message.Content });
+                blocks.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = message.Content });
             foreach (var call in message.ToolCalls)
             {
-                blocks.Add(new
+                var block = new JsonObject
                 {
-                    type = "tool_use",
-                    id = call.Id,
-                    name = call.Name,
-                    input = ParseToolArguments(call.Arguments)
-                });
+                    ["type"] = "tool_use"
+                };
+                SetIfNotNull(block, "id", call.Id);
+                SetIfNotNull(block, "name", call.Name);
+                block["input"] = ToJsonNode(ParseToolArguments(call.Arguments));
+                blocks.Add((JsonNode)block);
             }
 
-            return new { role = "assistant", content = blocks };
+            return new JsonObject { ["role"] = "assistant", ["content"] = blocks };
         }
 
         if (message.ContentParts is { Count: > 0 })
         {
-            var blocks = new List<object>();
+            var blocks = new JsonArray();
             if (!string.IsNullOrWhiteSpace(message.Content))
-                blocks.Add(new { type = "text", text = message.Content });
+                blocks.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = message.Content });
             foreach (var part in message.ContentParts)
             {
                 if (string.Equals(part.Type, "image", StringComparison.OrdinalIgnoreCase))
                 {
-                    blocks.Add(new
+                    var source = new JsonObject
                     {
-                        type = "image",
-                        source = new
-                        {
-                            type = "base64",
-                            media_type = part.MediaType ?? "image/png",
-                            data = part.Data
-                        }
+                        ["type"] = "base64",
+                        ["media_type"] = part.MediaType ?? "image/png"
+                    };
+                    SetIfNotNull(source, "data", part.Data);
+                    blocks.Add((JsonNode)new JsonObject
+                    {
+                        ["type"] = "image",
+                        ["source"] = source
                     });
                 }
                 else
                 {
-                    blocks.Add(new { type = "text", text = FormatTextPart(part) });
+                    blocks.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = FormatTextPart(part) });
                 }
             }
 
-            return new { role = role == "assistant" ? "assistant" : "user", content = blocks };
+            return new JsonObject { ["role"] = role == "assistant" ? "assistant" : "user", ["content"] = blocks };
         }
 
-        return new { role = role == "assistant" ? "assistant" : "user", content = message.Content };
+        var plain = new JsonObject { ["role"] = role == "assistant" ? "assistant" : "user" };
+        SetIfNotNull(plain, "content", message.Content);
+        return plain;
     }
 
-    private static object ToAnthropicTool(AgentToolDefinition tool)
-        => new
-        {
-            name = tool.Name,
-            description = tool.Description,
-            input_schema = tool.Parameters
-        };
+    private static JsonObject ToAnthropicTool(AgentToolDefinition tool)
+    {
+        var obj = new JsonObject { ["name"] = tool.Name };
+        SetIfNotNull(obj, "description", tool.Description);
+        obj["input_schema"] = ToJsonNode(tool.Parameters);
+        return obj;
+    }
 
     private static JsonElement ParseToolArguments(string arguments)
     {
@@ -1199,18 +1215,7 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         AgentModelRequest request,
         CancellationToken cancellationToken)
     {
-        var body = new
-        {
-            model = AgentProviderConfiguration.GetEffectiveModelId(provider, request.Model),
-            input = request.Messages.SelectMany(ToResponsesInput).ToList(),
-            stream = false,
-            store = false,
-            temperature = request.Temperature,
-            max_output_tokens = request.MaxTokens,
-            reasoning = BuildResponsesReasoning(request.ReasoningEffort),
-            tools = request.Tools?.Select(ToResponsesTool),
-            tool_choice = request.Tools is { Count: > 0 } ? "auto" : null
-        };
+        var body = BuildResponsesRequestBody(provider, request, stream: false);
 
         using var httpRequest = new HttpRequestMessage(
             HttpMethod.Post,
@@ -1420,123 +1425,119 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         return new AgentModelResponse(text, model, provider.BuiltinId, inputTokens, outputTokens, toolCalls);
     }
 
-    private static object ToWireMessage(AgentChatMessage message)
+    private static JsonObject ToWireMessage(AgentChatMessage message)
     {
         var role = message.Role.Trim().ToLowerInvariant();
         if (role == "assistant" && message.ToolCalls is { Count: > 0 })
         {
-            return new
+            var obj = new JsonObject { ["role"] = role };
+            if (!string.IsNullOrEmpty(message.Content))
+                obj["content"] = message.Content;
+            obj["tool_calls"] = ToJsonArray(message.ToolCalls.Select(call =>
             {
-                role,
-                content = string.IsNullOrEmpty(message.Content) ? null : message.Content,
-                tool_calls = message.ToolCalls.Select(call => new
-                {
-                    id = call.Id,
-                    type = "function",
-                    function = new
-                    {
-                        name = call.Name,
-                        arguments = call.Arguments
-                    }
-                })
-            };
+                var callObj = new JsonObject();
+                SetIfNotNull(callObj, "id", call.Id);
+                callObj["type"] = "function";
+                var fnObj = new JsonObject();
+                SetIfNotNull(fnObj, "name", call.Name);
+                SetIfNotNull(fnObj, "arguments", call.Arguments);
+                callObj["function"] = fnObj;
+                return callObj;
+            }));
+            return obj;
         }
 
         if (role == "assistant" && !string.IsNullOrWhiteSpace(message.ToolName))
         {
-            return new
+            var callObj = new JsonObject();
+            SetIfNotNull(callObj, "id", message.ToolCallId);
+            callObj["type"] = "function";
+            callObj["function"] = new JsonObject
             {
-                role,
-                content = (string?)null,
-                tool_calls = new[]
-                {
-                    new
-                    {
-                        id = message.ToolCallId,
-                        type = "function",
-                        function = new
-                        {
-                            name = message.ToolName,
-                            arguments = message.ToolArguments ?? "{}"
-                        }
-                    }
-                }
+                ["name"] = message.ToolName,
+                ["arguments"] = message.ToolArguments ?? "{}"
+            };
+            return new JsonObject
+            {
+                ["role"] = role,
+                ["tool_calls"] = new JsonArray(callObj)
             };
         }
 
         if (role == "tool")
         {
-            return new
-            {
-                role,
-                tool_call_id = message.ToolCallId,
-                content = message.Content
-            };
+            var toolMsg = new JsonObject { ["role"] = role };
+            SetIfNotNull(toolMsg, "tool_call_id", message.ToolCallId);
+            SetIfNotNull(toolMsg, "content", message.Content);
+            return toolMsg;
         }
 
         if (message.ContentParts is { Count: > 0 })
         {
-            return new
+            return new JsonObject
             {
-                role,
-                content = ToChatContentParts(message)
+                ["role"] = role,
+                ["content"] = ToJsonArray(ToChatContentParts(message))
             };
         }
 
-        return new { role, content = message.Content };
+        var plain = new JsonObject { ["role"] = role };
+        SetIfNotNull(plain, "content", message.Content);
+        return plain;
     }
 
-    private static IEnumerable<object> ToChatContentParts(AgentChatMessage message)
+    private static IEnumerable<JsonNode> ToChatContentParts(AgentChatMessage message)
     {
         if (!string.IsNullOrEmpty(message.Content))
-            yield return new { type = "text", text = message.Content };
+            yield return new JsonObject { ["type"] = "text", ["text"] = message.Content };
 
         foreach (var part in message.ContentParts ?? [])
         {
             if (string.Equals(part.Type, "image", StringComparison.OrdinalIgnoreCase))
             {
-                yield return new
+                yield return new JsonObject
                 {
-                    type = "image_url",
-                    image_url = new { url = BuildImageDataUrl(part) }
+                    ["type"] = "image_url",
+                    ["image_url"] = new JsonObject { ["url"] = BuildImageDataUrl(part) }
                 };
             }
             else
             {
-                yield return new
+                yield return new JsonObject
                 {
-                    type = "text",
-                    text = FormatTextPart(part)
+                    ["type"] = "text",
+                    ["text"] = FormatTextPart(part)
                 };
             }
         }
     }
 
-    private static object ToWireTool(AgentToolDefinition tool)
-        => new
+    private static JsonObject ToWireTool(AgentToolDefinition tool)
+    {
+        var fn = new JsonObject { ["name"] = tool.Name };
+        SetIfNotNull(fn, "description", tool.Description);
+        fn["parameters"] = ToJsonNode(tool.Parameters);
+        return new JsonObject
         {
-            type = "function",
-            function = new
-            {
-                name = tool.Name,
-                description = tool.Description,
-                parameters = tool.Parameters
-            }
+            ["type"] = "function",
+            ["function"] = fn
         };
+    }
 
-    private static IEnumerable<object> ToResponsesInput(AgentChatMessage message)
+    private static IEnumerable<JsonNode> ToResponsesInput(AgentChatMessage message)
     {
         var role = message.Role.Trim().ToLowerInvariant();
         if (role == "tool")
         {
             if (!string.IsNullOrWhiteSpace(message.ToolCallId))
             {
-                yield return new
+                var item = new JsonObject
                 {
-                    type = "function_call_output",
-                    call_id = message.ToolCallId,
-                    output = message.Content
+                    ["type"] = "function_call_output",
+                    ["call_id"] = message.ToolCallId
                 };
+                SetIfNotNull(item, "output", message.Content);
+                yield return item;
             }
 
             yield break;
@@ -1545,17 +1546,15 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         if (role == "assistant" && message.ToolCalls is { Count: > 0 })
         {
             if (!string.IsNullOrWhiteSpace(message.Content))
-                yield return new { role, content = message.Content };
+                yield return new JsonObject { ["role"] = role, ["content"] = message.Content };
 
             foreach (var toolCall in message.ToolCalls)
             {
-                yield return new
-                {
-                    type = "function_call",
-                    call_id = toolCall.Id,
-                    name = toolCall.Name,
-                    arguments = toolCall.Arguments
-                };
+                var callObj = new JsonObject { ["type"] = "function_call" };
+                SetIfNotNull(callObj, "call_id", toolCall.Id);
+                SetIfNotNull(callObj, "name", toolCall.Name);
+                SetIfNotNull(callObj, "arguments", toolCall.Arguments);
+                yield return callObj;
             }
 
             yield break;
@@ -1563,55 +1562,54 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
 
         if (role == "assistant" && !string.IsNullOrWhiteSpace(message.ToolName))
         {
-            yield return new
-            {
-                type = "function_call",
-                call_id = message.ToolCallId,
-                name = message.ToolName,
-                arguments = message.ToolArguments ?? "{}"
-            };
+            var callObj = new JsonObject { ["type"] = "function_call" };
+            SetIfNotNull(callObj, "call_id", message.ToolCallId);
+            callObj["name"] = message.ToolName;
+            callObj["arguments"] = message.ToolArguments ?? "{}";
+            yield return callObj;
             yield break;
         }
 
         if (message.ContentParts is { Count: > 0 })
         {
-            yield return new
+            yield return new JsonObject
             {
-                role = role is "system" or "user" or "assistant" ? role : "user",
-                content = ToResponsesContentParts(message)
+                ["role"] = role is "system" or "user" or "assistant" ? role : "user",
+                ["content"] = ToJsonArray(ToResponsesContentParts(message))
             };
             yield break;
         }
 
-        yield return new
+        var msg = new JsonObject
         {
-            role = role is "system" or "user" or "assistant" ? role : "user",
-            content = message.Content
+            ["role"] = role is "system" or "user" or "assistant" ? role : "user"
         };
+        SetIfNotNull(msg, "content", message.Content);
+        yield return msg;
     }
 
-    private static IEnumerable<object> ToResponsesContentParts(AgentChatMessage message)
+    private static IEnumerable<JsonNode> ToResponsesContentParts(AgentChatMessage message)
     {
         if (!string.IsNullOrEmpty(message.Content))
-            yield return new { type = "input_text", text = message.Content };
+            yield return new JsonObject { ["type"] = "input_text", ["text"] = message.Content };
 
         foreach (var part in message.ContentParts ?? [])
         {
             if (string.Equals(part.Type, "image", StringComparison.OrdinalIgnoreCase))
             {
-                yield return new
+                yield return new JsonObject
                 {
-                    type = "input_image",
-                    image_url = BuildImageDataUrl(part),
-                    detail = "auto"
+                    ["type"] = "input_image",
+                    ["image_url"] = BuildImageDataUrl(part),
+                    ["detail"] = "auto"
                 };
             }
             else
             {
-                yield return new
+                yield return new JsonObject
                 {
-                    type = "input_text",
-                    text = FormatTextPart(part)
+                    ["type"] = "input_text",
+                    ["text"] = FormatTextPart(part)
                 };
             }
         }
@@ -1633,14 +1631,17 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         return filePrefix + (part.Text ?? string.Empty);
     }
 
-    private static object ToResponsesTool(AgentToolDefinition tool)
-        => new
+    private static JsonObject ToResponsesTool(AgentToolDefinition tool)
+    {
+        var obj = new JsonObject
         {
-            type = "function",
-            name = tool.Name,
-            description = tool.Description,
-            parameters = tool.Parameters
+            ["type"] = "function",
+            ["name"] = tool.Name
         };
+        SetIfNotNull(obj, "description", tool.Description);
+        obj["parameters"] = ToJsonNode(tool.Parameters);
+        return obj;
+    }
 
     private static AgentModelResponse ParseResponsesResponse(
         string responseText,
@@ -1810,14 +1811,9 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         return new AgentToolCall(id, name, normalizedArguments);
     }
 
-    private static string SerializeRequest(object body)
+    private static string SerializeRequest(JsonObject body)
     {
-        var json = JsonSerializer.Serialize(
-            body,
-            new JsonSerializerOptions
-            {
-                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-            });
+        var json = body.ToJsonString();
         if (Encoding.UTF8.GetByteCount(json) > MaximumRequestBytes)
         {
             throw AgentProviderException.Request(
@@ -1825,6 +1821,47 @@ public sealed class OpenAiCompatibleAgentModelClient : IAgentModelClient, IAgent
         }
 
         return json;
+    }
+
+    private static void SetIfNotNull(JsonObject target, string name, JsonNode? value)
+    {
+        if (value != null)
+            target[name] = value;
+    }
+
+    private static void SetIfNotNull(JsonObject target, string name, string? value)
+    {
+        if (value != null)
+            target[name] = value;
+    }
+
+    private static void SetIfNotNull(JsonObject target, string name, int? value)
+    {
+        if (value.HasValue)
+            target[name] = value.Value;
+    }
+
+    private static void SetIfNotNull(JsonObject target, string name, double? value)
+    {
+        if (value.HasValue)
+            target[name] = value.Value;
+    }
+
+    private static JsonArray ToJsonArray(IEnumerable<JsonNode> items)
+    {
+        var array = new JsonArray();
+        foreach (var item in items)
+            array.Add(item);
+        return array;
+    }
+
+    private static JsonNode ToJsonNode(JsonElement element)
+    {
+        if (element.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            return new JsonObject();
+
+        return JsonSerializer.SerializeToNode(element, AppCamelCaseJsonContext.Default.JsonElement)
+            ?? new JsonObject();
     }
 
     private static async Task<string> ReadResponseTextAsync(

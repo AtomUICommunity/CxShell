@@ -99,7 +99,7 @@ public sealed class AgentAuditLog
             if (string.IsNullOrWhiteSpace(json))
                 return;
 
-            var entries = JsonSerializer.Deserialize<List<AgentAuditEntry>>(json, CxShell.Services.AppJsonOptions.Default);
+            var entries = JsonSerializer.Deserialize(json, AppJsonContext.Default.ListAgentAuditEntry);
             if (entries == null)
                 return;
 
@@ -121,7 +121,7 @@ public sealed class AgentAuditLog
             return;
         try
         {
-            var json = JsonSerializer.Serialize(_entries.Take(MaximumEntries).ToArray(), CxShell.Services.AppJsonOptions.Default);
+            var json = JsonSerializer.Serialize(_entries.Take(MaximumEntries).ToArray(), AppJsonContext.Default.AgentAuditEntryArray);
             var encrypted = PasswordEncryptionService.Encrypt(json);
             _store.Write("agent_audit", "entries", encrypted);
         }
@@ -139,7 +139,7 @@ public sealed class AgentAuditLog
 
         try
         {
-            return JsonSerializer.Deserialize<List<AgentAuditEntry>>(json, CxShell.Services.AppJsonOptions.Default);
+            return JsonSerializer.Deserialize(json, AppJsonContext.Default.ListAgentAuditEntry);
         }
         catch (JsonException)
         {

@@ -239,14 +239,14 @@ public sealed class SshHostKeyTrustService
         _store.Write(
             "ssh_host_keys",
             "trusted_hosts",
-            JsonSerializer.Serialize(file, AppJsonOptions.Default));
+            JsonSerializer.Serialize(file, AppJsonContext.Default.KnownHostsFile));
     }
 
     private static KnownHostsFile? TryDeserializeKnownHosts(string json)
     {
         try
         {
-            var file = JsonSerializer.Deserialize<KnownHostsFile>(json, AppJsonOptions.Default);
+            var file = JsonSerializer.Deserialize(json, AppJsonContext.Default.KnownHostsFile);
             if (file == null)
                 return null;
             file.Hosts ??= [];

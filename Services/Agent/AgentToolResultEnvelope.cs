@@ -11,8 +11,6 @@ namespace CxShell.Services.Agent;
 /// </summary>
 public sealed record AgentToolResultEnvelope
 {
-    private static readonly JsonSerializerOptions JsonOptions = CxShell.Services.AppJsonOptions.CamelCase;
-
     public bool Success { get; init; }
     public string Status { get; init; } = string.Empty;
     public string ExecutionState { get; init; } = string.Empty;
@@ -72,16 +70,17 @@ public sealed record AgentToolResultEnvelope
     {
         ArgumentNullException.ThrowIfNull(result);
 
-        var node = JsonSerializer.SerializeToNode(result, JsonOptions) as JsonObject ?? new JsonObject();
+        var node = JsonSerializer.SerializeToNode(result, AppCamelCaseJsonContext.Default.AgentToolResultEnvelope) as JsonObject
+            ?? new JsonObject();
         foreach (var (name, value) in toolSpecificFields)
         {
             if (string.IsNullOrWhiteSpace(name))
                 continue;
 
-            node[name] = value == null ? null : JsonSerializer.SerializeToNode(value, JsonOptions);
+            node[name] = SerializeValueToNode(value);
         }
 
-        return node.ToJsonString(JsonOptions);
+        return node.ToJsonString(AppJsonOptions.CamelCase);
     }
 
     /// <summary>
@@ -145,20 +144,66 @@ public sealed record AgentToolResultEnvelope
                         : "The tool call failed.",
                     false,
                     null),
-                JsonOptions);
+                AppCamelCaseJsonContext.Default.AgentCommandVerification);
         }
 
-        return node.ToJsonString(JsonOptions);
+        return node.ToJsonString(AppJsonOptions.CamelCase);
     }
 
     private static void SetIfMissing(JsonObject node, string name, object? value)
     {
         if (!node.ContainsKey(name))
-            node[name] = value == null ? null : JsonSerializer.SerializeToNode(value, JsonOptions);
+            node[name] = SerializeValueToNode(value);
     }
 
     private static void SetOrReplace(JsonObject node, string name, object? value)
-        => node[name] = value == null ? null : JsonSerializer.SerializeToNode(value, JsonOptions);
+        => node[name] = SerializeValueToNode(value);
+
+    private static JsonNode? SerializeValueToNode(object? value)
+    {
+        switch (value)
+        {
+            case null:
+                return null;
+            case JsonNode node:
+                return node.DeepClone();
+            case JsonElement element:
+                return JsonSerializer.SerializeToNode(element, AppCamelCaseJsonContext.Default.JsonElement);
+            case bool b:
+                return JsonValue.Create(b);
+            case string s:
+                return JsonValue.Create(s);
+            case int i:
+                return JsonValue.Create(i);
+            case long l:
+                return JsonValue.Create(l);
+            case uint u:
+                return JsonValue.Create(u);
+            case ulong ul:
+                return JsonValue.Create(ul);
+            case double d:
+                return JsonValue.Create(d);
+            case float f:
+                return JsonValue.Create(f);
+            case decimal dec:
+                return JsonValue.Create(dec);
+            case DateTimeOffset dto:
+                return JsonValue.Create(dto);
+            case DateTime dt:
+                return JsonValue.Create(dt);
+            case Guid g:
+                return JsonValue.Create(g);
+            case IEnumerable<string> strings:
+            {
+                var array = new JsonArray();
+                foreach (var item in strings)
+                    array.Add((JsonNode?)JsonValue.Create(item));
+                return array;
+            }
+            default:
+                return JsonSerializer.SerializeToNode(value, AppJsonOptions.ResolveCamelCaseTypeInfo(value.GetType()));
+        }
+    }
 
     private static string? ReadString(JsonObject node, string name)
         => node[name] is JsonValue value && value.TryGetValue<string>(out var text)
