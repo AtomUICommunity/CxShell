@@ -6,6 +6,7 @@
              xmlns:services="using:CxShell.Services"
              xmlns:views="using:CxShell.Views"
              x:Class="CxShell.Views.DetachedTabWindow"
+             x:Name="DetachedWindowRoot"
              x:DataType="vm:TerminalTabViewModel"
              Title="{Binding Title}"
              Icon="/Assets/CxShellLogo.png"
@@ -84,15 +85,15 @@
     </atom:Window.RightAddOn>
     <Grid>
         <Grid Background="{atom:SharedTokenResource ColorBgContainer}">
-            <views:TerminalView DataContext="{Binding Terminal, x:CompileBindings=False}"
-                                IsVisible="{Binding $parent[Window].DataContext.IsTerminalSession, x:CompileBindings=False}"/>
-            <views:VncView DataContext="{Binding Vnc, x:CompileBindings=False}"
-                           IsVisible="{Binding $parent[Window].DataContext.IsVncSession, x:CompileBindings=False}"/>
+            <views:TerminalView DataContext="{Binding Terminal}"
+                                IsVisible="{Binding #DetachedWindowRoot.((vm:TerminalTabViewModel)DataContext).IsTerminalSession}"/>
+            <views:VncView DataContext="{Binding Vnc}"
+                           IsVisible="{Binding #DetachedWindowRoot.((vm:TerminalTabViewModel)DataContext).IsVncSession}"/>
             <views:RdpView x:Name="DetachedRdpView"
-                           DataContext="{Binding Rdp, x:CompileBindings=False}"
-                           IsVisible="{Binding $parent[Window].DataContext.IsRdpSession, x:CompileBindings=False}"/>
-            <views:SftpPanelView DataContext="{Binding FileTransfer, x:CompileBindings=False}"
-                                 IsVisible="{Binding $parent[Window].DataContext.IsFileTransferSession, x:CompileBindings=False}"/>
+                           DataContext="{Binding Rdp}"
+                           IsVisible="{Binding #DetachedWindowRoot.((vm:TerminalTabViewModel)DataContext).IsRdpSession}"/>
+            <views:SftpPanelView DataContext="{Binding FileTransfer}"
+                                 IsVisible="{Binding #DetachedWindowRoot.((vm:TerminalTabViewModel)DataContext).IsFileTransferSession}"/>
         </Grid>
         <views:FullScreenConnectionBar x:Name="FullScreenConnectionBar"
                                        ZIndex="250"
