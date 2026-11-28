@@ -131,6 +131,19 @@ struct CxRdpSession
     bool gfx_bound = false;
     bool gfx_pending_bind = false;
     bool gfx_frame_mode_reported = false;
+    // Which EGFX codecs the server actually streams. Negotiating EGFX only
+    // means the graphics channel is up: the server may still answer with
+    // RemoteFX progressive or plain bitmap updates, so the codec id on the
+    // wire-to-surface command is the only honest answer to "is H.264 in use".
+    // gfx->custom belongs to FreeRDP's GDI backend, so the session is found
+    // through a side table instead.
+    pcRdpgfxSurfaceCommand gfx_surface_command_next = nullptr;
+    // The context the hook was installed on. Kept separately so the side table
+    // is always cleaned up, even when session->gfx was already cleared by a
+    // channel disconnect.
+    RdpgfxClientContext* gfx_probe_context = nullptr;
+    uint32_t gfx_codec_mask = 0;
+    bool gfx_codec_probe_armed = false;
     // Dirty region of the paint batch currently being published. The host
     // reads it from inside the frame callback to decide when a whole desktop
     // frame has actually arrived.
@@ -310,6 +323,7 @@ void mark_cliprdr_confirmed(CxRdpSession* session, const char* reason);
 UINT activate_pending_cliprdr(CxRdpSession* session);
 UINT flush_local_clipboard_format_list(CxRdpSession* session);
 void set_error(CxRdpSession* session, const std::string& message);
+void disarm_gfx_codec_probe(CxRdpSession* session);
 
 CxRdpSession* get_session(rdpContext* context)
 {
@@ -475,6 +489,9 @@ void free_instance(CxRdpSession* session)
     if (!session || !session->instance)
         return;
 
+    // The channel-disconnect event is not guaranteed on a hard teardown; drop
+    // the probe so no callback can reach a freed session.
+    disarm_gfx_codec_probe(session);
     freerdp_context_free(session->instance);
     freerdp_free(session->instance);
     session->instance = nullptr;
@@ -2643,6 +2660,125 @@ void uninitialize_cliprdr(CxRdpSession* session, CliprdrClientContext* cliprdr)
 // RdpgfxClientContext is registered with the GDI backend. Earlier /gfx tests
 // advertised the capability but skipped this step, so the server stopped
 // sending legacy bitmap updates and no frame ever reached the host.
+// Maps the EGFX context back to its session. gfx->custom belongs to FreeRDP's
+// GDI backend, so a chained surface-command handler has no pointer path back
+// to the CxRdpSession.
+std::mutex g_gfx_codec_mutex;
+std::unordered_map<RdpgfxClientContext*, CxRdpSession*> g_gfx_codec_sessions;
+
+const char* gfx_codec_name(uint32_t codecId)
+{
+    switch (codecId)
+    {
+        case RDPGFX_CODECID_UNCOMPRESSED:
+            return "uncompressed";
+        case RDPGFX_CODECID_CAVIDEO:
+            return "H.264 CAVideo";
+        case RDPGFX_CODECID_AVC420:
+            return "H.264 AVC420";
+        case RDPGFX_CODECID_AVC444:
+            return "H.264 AVC444";
+        case RDPGFX_CODECID_AVC444v2:
+            return "H.264 AVC444v2";
+        case RDPGFX_CODECID_CAPROGRESSIVE:
+            return "RemoteFX progressive";
+        case RDPGFX_CODECID_CAPROGRESSIVE_V2:
+            return "RemoteFX progressive v2";
+        case RDPGFX_CODECID_PLANAR:
+            return "planar";
+        case RDPGFX_CODECID_CLEARCODEC:
+            return "clear codec";
+        case RDPGFX_CODECID_ALPHA:
+            return "alpha";
+        default:
+            return "unknown";
+    }
+}
+
+// Chained, never replaced: gdi_surface_command() is what decodes and blits the
+// surface, so it still has to run. This only reports which codec the server
+// picked, once per codec per connection.
+UINT cx_gfx_surface_command(RdpgfxClientContext* context, const RDPGFX_SURFACE_COMMAND* command)
+{
+    CxRdpSession* session = nullptr;
+    pcRdpgfxSurfaceCommand next = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_gfx_codec_mutex);
+        const auto it = g_gfx_codec_sessions.find(context);
+        if (it != g_gfx_codec_sessions.end())
+        {
+            session = it->second;
+            next = session->gfx_surface_command_next;
+        }
+    }
+
+    if (session && command)
+    {
+        const uint32_t bit = 1u << (command->codecId & 31u);
+        if ((session->gfx_codec_mask & bit) == 0)
+        {
+            session->gfx_codec_mask |= bit;
+            std::ostringstream status;
+            status << "RDP GFX surface codec " << gfx_codec_name(command->codecId)
+                   << " (id=0x" << std::hex << command->codecId << std::dec
+                   << " context=" << command->contextId << " " << command->width << "x"
+                   << command->height << ").";
+            notify_status(session, status.str().c_str());
+        }
+    }
+
+    if (next)
+        return next(context, command);
+
+    return CHANNEL_RC_OK;
+}
+
+void arm_gfx_codec_probe(CxRdpSession* session)
+{
+    if (!session || !session->gfx || session->gfx_codec_probe_armed)
+        return;
+
+    if (!session->gfx->SurfaceCommand)
+    {
+        notify_status(session, "RDP GFX codec probe unavailable: no surface handler installed.");
+        return;
+    }
+
+    session->gfx_surface_command_next = session->gfx->SurfaceCommand;
+    session->gfx->SurfaceCommand = cx_gfx_surface_command;
+    {
+        std::lock_guard<std::mutex> lock(g_gfx_codec_mutex);
+        g_gfx_codec_sessions[session->gfx] = session;
+    }
+    session->gfx_probe_context = session->gfx;
+    session->gfx_codec_probe_armed = true;
+}
+
+// Must run before gdi_graphics_pipeline_uninit(): that call clears the
+// SurfaceCommand slot, and restoring the saved handler afterwards would leave
+// a dangling pointer behind in the next connection.
+void disarm_gfx_codec_probe(CxRdpSession* session)
+{
+    if (!session || !session->gfx_codec_probe_armed)
+        return;
+
+    RdpgfxClientContext* probed = session->gfx_probe_context;
+    {
+        std::lock_guard<std::mutex> lock(g_gfx_codec_mutex);
+        if (probed)
+            g_gfx_codec_sessions.erase(probed);
+    }
+
+    // Only restore when the context is still the live one: after a channel
+    // disconnect it has already been unbound by the GDI pipeline.
+    if (probed && session->gfx == probed && session->gfx_surface_command_next)
+        probed->SurfaceCommand = session->gfx_surface_command_next;
+
+    session->gfx_probe_context = nullptr;
+    session->gfx_surface_command_next = nullptr;
+    session->gfx_codec_probe_armed = false;
+}
+
 // The host switches to protocol-level frame boundaries on this one-shot
 // signal. Both PostConnect and the DVC-connected callback can be first, so
 // make sure it is emitted exactly once per connection.
@@ -2677,6 +2813,8 @@ void bind_gfx_pipeline(CxRdpSession* session, rdpContext* context)
     session->gfx_frame_mode = true;
     notify_status(session, "RDP GFX pipeline bound to GDI.");
     report_gfx_frame_mode(session);
+    // Only now does the GDI backend own SurfaceCommand, so the chain is safe.
+    arm_gfx_codec_probe(session);
 }
 
 void unbind_gfx_pipeline(CxRdpSession* session, rdpContext* context)
@@ -2684,6 +2822,7 @@ void unbind_gfx_pipeline(CxRdpSession* session, rdpContext* context)
     if (!session || !context || !context->gdi || !session->gfx || !session->gfx_bound)
         return;
 
+    disarm_gfx_codec_probe(session);
     gdi_graphics_pipeline_uninit(context->gdi, session->gfx);
     context->gdi->gfx = nullptr;
     session->gfx_bound = false;
@@ -3519,6 +3658,9 @@ BOOL cx_post_connect(freerdp* instance)
     session->frame_marker_seen = false;
     session->frame_marker_state_reported = false;
     session->first_paint_logged = false;
+    // A reconnect may land on a server that picks another codec; report the
+    // first surface command of every codec again.
+    session->gfx_codec_mask = 0;
 
     {
         std::lock_guard<std::mutex> lock(session->display_mutex);
