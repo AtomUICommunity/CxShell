@@ -47,12 +47,37 @@ public sealed class SingleInstanceChannel : IDisposable
         var lockFile = ResolveLockFile(effectiveStorageDir, effectivePortable);
         _lockFilePath = lockFile.Path;
 
-        var lockDir = Path.GetDirectoryName(_lockFilePath);
-        if (!string.IsNullOrWhiteSpace(lockDir))
-            Directory.CreateDirectory(lockDir);
+        // A read-only data directory must not turn into "the app refuses to
+        // start": move the lock into the temporary directory, and if even that
+        // fails keep running without single-instance protection.
+        var lockInfo = lockFile;
+        var lockDirectoryReady = TryPrepareLockDirectory(_lockFilePath);
+        if (!lockDirectoryReady)
+        {
+            var fallbackPath = Path.Combine(
+                Path.GetTempPath(),
+                $"cxshell.{BuildInstanceScope(effectiveStorageDir)}.lock");
+            if (TryPrepareLockDirectory(fallbackPath))
+            {
+                StartupReporter.Log(
+                    $"Single instance lock directory '{Path.GetDirectoryName(_lockFilePath)}' is not writable; using '{fallbackPath}'.");
+                _lockFilePath = fallbackPath;
+                lockInfo = new LockFileInfo(fallbackPath, false);
+                lockDirectoryReady = true;
+            }
+        }
 
-        _singletonLock = TryAcquireLock(lockFile);
-        IsFirstInstance = _singletonLock != null;
+        if (lockDirectoryReady)
+        {
+            _singletonLock = TryAcquireLock(lockInfo);
+            IsFirstInstance = _singletonLock != null;
+        }
+        else
+        {
+            StartupReporter.Log(
+                "No writable single instance lock directory is available; starting without the lock.");
+            IsFirstInstance = true;
+        }
 
         if (IsFirstInstance)
         {
@@ -192,6 +217,44 @@ public sealed class SingleInstanceChannel : IDisposable
 
         var scope = BuildInstanceScope(storageDirectory);
         return new LockFileInfo(Path.Combine(runtimeDir, $"cxshell.{scope}.lock"), true);
+    }
+
+    /// <summary>
+    /// Makes sure the lock file's directory exists and is actually writable.
+    /// Creating the directory alone is not enough: the call succeeds on an
+    /// existing read-only folder, so a probe file has to be written and removed.
+    /// </summary>
+    private static bool TryPrepareLockDirectory(string lockFilePath)
+    {
+        var lockDir = Path.GetDirectoryName(lockFilePath);
+        if (string.IsNullOrWhiteSpace(lockDir))
+            return false;
+
+        var probePath = Path.Combine(lockDir, $".cxshell-lock-probe-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(lockDir);
+            using (new FileStream(probePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+            }
+
+            File.Delete(probePath);
+            return true;
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(probePath))
+                    File.Delete(probePath);
+            }
+            catch
+            {
+                // Probe cleanup is best effort.
+            }
+
+            return false;
+        }
     }
 
     private static FileStream? TryAcquireLock(LockFileInfo lockFile)

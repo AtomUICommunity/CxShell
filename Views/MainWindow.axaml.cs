@@ -191,10 +191,33 @@ public partial class MainWindow : AtomWindow
         {
             e.Cancel = true;
             Hide();
+            ShowMinimizeToTrayHintOnce();
             return;
         }
 
         base.OnClosing(e);
+    }
+
+    /// <summary>
+    /// Explains the "closing hides the window" behaviour the first time it
+    /// happens, then remembers it so the balloon never repeats.
+    /// </summary>
+    private void ShowMinimizeToTrayHintOnce()
+    {
+        if (SessionTreeViewModel.SharedSettings is not { } settings || settings.TrayMinimizeHintShown)
+            return;
+
+        settings.TrayMinimizeHintShown = true;
+        try
+        {
+            SessionTreeViewModel.PersistSharedSettings();
+        }
+        catch
+        {
+            // A failed save only means the hint shows again on the next launch.
+        }
+
+        (Avalonia.Application.Current as App)?.ShowMinimizeToTrayHint();
     }
 
     protected override void OnLoaded(RoutedEventArgs e)

@@ -394,6 +394,19 @@ workflow 完成后，打开 GitHub 仓库的 `Releases` 页面，下载和你的
 
 `runtimes/` 主要用于本地放置原生运行时文件，例如 `CxRdpBridge.dll`、`libCxRdpBridge.dylib`、FreeRDP/WinPR 动态库。源码仓库建议通过脚本或 CI 构建这些文件，而不是把本地编译产物提交到 Git。
 
+## 便携模式与单实例
+
+默认情况下配置保存在 `%APPDATA%\CxShell`，日志保存在 `%LOCALAPPDATA%\CxShell`。如果 `CxShell.exe` 同级存在 `data` 目录，并且里面有 `.portable` 标记文件，程序会自动切换为便携模式：
+
+```
+CxShell.exe
+data/.portable
+```
+
+此时会话、设置、日志和实例锁都落在 `data/` 里，整个目录可以整体搬走、备份或删除。没有标记文件的 `data` 目录不会被识别，避免同名目录让配置“看似丢失”。Linux 下放在 AppImage 同级同样生效。
+
+同一个数据目录只会运行一个 CxShell：再次启动可执行文件时，命令行会转交给已在运行的实例并唤回它的窗口，而不是再开一份。需要额外窗口可以加 `--newwin`；`--rdp-smoke` 也会跳过单实例检查，供自动化使用。
+
 ## 项目状态
 
 CxShell 目前更接近“可用中的快速迭代版本”，不是一个完全稳定的长期发布版。协议支持和 UI 体验会继续完善，尤其是 RDP bridge、VNC 兼容性、文件编辑器能力和跨平台打包。

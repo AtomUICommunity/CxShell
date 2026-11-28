@@ -5,13 +5,16 @@ namespace CxShell.Services;
 
 /// <summary>
 /// Resolves CxShell's storage, cache, and log directories. When a <c>data</c>
-/// directory exists next to the running executable (or AppImage on Linux),
-/// CxShell enters portable mode and keeps all runtime data inside that folder.
+/// directory holding the <c>.portable</c> marker file exists next to the running
+/// executable (or AppImage on Linux), CxShell enters portable mode and keeps all
+/// runtime data inside that folder. The marker keeps an unrelated folder that
+/// merely happens to be called <c>data</c> from silently redirecting the profile.
 /// </summary>
 public static class AppDataPaths
 {
     private const string CurrentAppDirectoryName = "CxShell";
     private const string PortableDirectoryName = "data";
+    private const string PortableMarkerFileName = ".portable";
 
     private static readonly Lazy<ResolvedPaths> Cached = new(ResolveCurrentProcessPaths);
 
@@ -25,7 +28,7 @@ public static class AppDataPaths
 
     internal static ResolvedPaths Resolve(
         string? executableDirectory,
-        Func<string, bool> directoryExists,
+        Func<string, bool> markerFileExists,
         Func<string?> resolveInstalledStorageRoot,
         Func<string?> resolveInstalledLocalRoot,
         string? fallbackBaseDirectory = null)
@@ -33,7 +36,10 @@ public static class AppDataPaths
         if (!string.IsNullOrWhiteSpace(executableDirectory))
         {
             var portableDir = TryGetFullPath(Path.Combine(executableDirectory, PortableDirectoryName));
-            if (!string.IsNullOrWhiteSpace(portableDir) && directoryExists(portableDir))
+            var portableMarker = TryGetFullPath(Path.Combine(executableDirectory, PortableDirectoryName, PortableMarkerFileName));
+            if (!string.IsNullOrWhiteSpace(portableDir) &&
+                !string.IsNullOrWhiteSpace(portableMarker) &&
+                markerFileExists(portableMarker))
             {
                 return new ResolvedPaths(
                     IsPortableMode: true,
@@ -88,7 +94,7 @@ public static class AppDataPaths
     {
         return Resolve(
             GetExecutableDirectory(),
-            Directory.Exists,
+            File.Exists,
             ResolveInstalledStorageRoot,
             ResolveInstalledLocalRoot,
             AppContext.BaseDirectory);

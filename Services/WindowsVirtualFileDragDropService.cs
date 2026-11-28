@@ -98,11 +98,7 @@ public static class WindowsVirtualFileDragDropService
     private static readonly object DebugLogSync = new();
 
     public static bool IsSupported => OperatingSystem.IsWindows();
-    public static string DebugLogPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "CxShell",
-        "Logs",
-        "sftp-drag.log");
+    public static string DebugLogPath => Path.Combine(AppDataPaths.GetLogsDirectory(), "sftp-drag.log");
 
     [SupportedOSPlatform("windows")]
     public static int DoDragDrop(VirtualDragFile file)

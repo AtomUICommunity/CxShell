@@ -83,6 +83,27 @@ public sealed class SingleInstanceChannelTests
         Assert.True(restarted.IsFirstInstance);
     }
 
+    [Fact]
+    public void SingleInstanceChannel_FallsBackToTemporaryLockWhenDataDirectoryIsUnusable()
+    {
+        using var root = new TemporaryDirectory();
+        // A file where the data directory should be makes every directory
+        // creation under it fail, which is how a read-only or vanished data
+        // folder behaves at startup.
+        var blocker = Path.Combine(root.Path, "blocked");
+        File.WriteAllText(blocker, string.Empty);
+
+        using var channel = new SingleInstanceChannel(
+            Path.Combine(blocker, "data"),
+            isPortableMode: true);
+
+        Assert.True(channel.IsFirstInstance);
+        Assert.StartsWith(
+            Path.GetFullPath(Path.GetTempPath()),
+            Path.GetFullPath(channel.LockFilePath),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(new string[0], false)]
     [InlineData(new[] { "-url", "ssh://ops@example.test:22" }, false)]

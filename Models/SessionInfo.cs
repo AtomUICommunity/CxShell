@@ -319,6 +319,12 @@ public class ApplicationSettings
     public string ThemeMode { get; set; } = DarkThemeMode;
     public bool ShowSessionManagerOnStartup { get; set; } = true;
     public bool MinimizeToTrayOnClose { get; set; } = true;
+    /// <summary>
+    /// Set once the balloon explaining "closing only hides the window" has been
+    /// shown, so the hint appears the first time a user closes the window and
+    /// never again afterwards.
+    /// </summary>
+    public bool TrayMinimizeHintShown { get; set; }
     public bool AutoCheckForUpdates { get; set; } = true;
     public bool IncludePrereleaseUpdates { get; set; }
     public AgentProviderSettings AgentProvider { get; set; } = new();

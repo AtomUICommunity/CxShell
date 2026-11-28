@@ -7,16 +7,17 @@ namespace CxShell.Tests;
 public sealed class AppDataPathsTests
 {
     [Fact]
-    public void Resolve_EntersPortableModeWhenDataFolderExistsNextToExecutable()
+    public void Resolve_EntersPortableModeWhenMarkerFileExistsNextToExecutable()
     {
         using var root = new TemporaryDirectory();
         var exeDir = Path.Combine(root.Path, "portable-app");
         var dataDir = Path.Combine(exeDir, "data");
         Directory.CreateDirectory(dataDir);
+        File.WriteAllText(Path.Combine(dataDir, ".portable"), string.Empty);
 
         var resolved = AppDataPaths.Resolve(
             exeDir,
-            Directory.Exists,
+            File.Exists,
             () => Path.Combine(root.Path, "roaming"),
             () => Path.Combine(root.Path, "local"),
             exeDir);
@@ -25,6 +26,26 @@ public sealed class AppDataPathsTests
         Assert.Equal(Path.GetFullPath(dataDir), resolved.StorageDirectory);
         Assert.Equal(Path.GetFullPath(dataDir), resolved.LocalCacheDirectory);
         Assert.Equal(Path.Combine(Path.GetFullPath(dataDir), "Logs"), resolved.LogsDirectory);
+    }
+
+    [Fact]
+    public void Resolve_IgnoresUnmarkedDataFolderNextToExecutable()
+    {
+        using var root = new TemporaryDirectory();
+        var exeDir = Path.Combine(root.Path, "installed-app");
+        var roamingRoot = Path.Combine(root.Path, "roaming");
+        var localRoot = Path.Combine(root.Path, "local");
+        Directory.CreateDirectory(Path.Combine(exeDir, "data"));
+
+        var resolved = AppDataPaths.Resolve(
+            exeDir,
+            File.Exists,
+            () => roamingRoot,
+            () => localRoot,
+            exeDir);
+
+        Assert.False(resolved.IsPortableMode);
+        Assert.Equal(Path.Combine(Path.GetFullPath(roamingRoot), "CxShell"), resolved.StorageDirectory);
     }
 
     [Fact]
@@ -38,7 +59,7 @@ public sealed class AppDataPathsTests
 
         var resolved = AppDataPaths.Resolve(
             exeDir,
-            Directory.Exists,
+            File.Exists,
             () => roamingRoot,
             () => localRoot,
             exeDir);

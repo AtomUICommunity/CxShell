@@ -13,6 +13,8 @@ public static class CommandLineHandoffService
     /// directory. When another instance already owns the same data directory,
     /// forwards the launch arguments (or an activation ping when empty) to that
     /// instance and returns <see langword="false"/> so this process can exit.
+    /// A failed forward is reported to the user instead of exiting silently,
+    /// because a launch with no window at all looks exactly like a crash.
     /// </summary>
     public static bool TryAcquireSingleInstanceOrForward(string[] args, out IDisposable? instanceLifetime)
     {
@@ -30,8 +32,20 @@ public static class CommandLineHandoffService
             return true;
         }
 
-        channel.SendToFirstInstance(args);
+        var forwarded = channel.SendToFirstInstance(args);
+        var pipeName = channel.PipeName;
+        var lockFilePath = channel.LockFilePath;
         channel.Dispose();
+
+        if (!forwarded)
+        {
+            StartupReporter.Log(
+                $"Could not hand the launch to the running instance; pipe='{pipeName}' lock='{lockFilePath}'.");
+            StartupReporter.ShowError(
+                LocalizationService.Shared.Text("Startup.InstanceUnreachableTitle"),
+                LocalizationService.Shared.Text("Startup.InstanceUnreachableMessage"));
+        }
+
         return false;
     }
 

@@ -1042,6 +1042,12 @@ public sealed class LocalizationService : INotifyPropertyChanged
         EnglishTexts["ApplicationSettings.MinimizeToTrayOnClose"] = "Minimize to notification area when closing the main window";
         EnglishTexts["Tray.ShowWindow"] = "Show CxShell";
         EnglishTexts["Tray.Exit"] = "Exit";
+        EnglishTexts["Tray.MinimizeHintTitle"] = "CxShell is still running";
+        EnglishTexts["Tray.MinimizeHintMessage"] =
+            "Closing the window only hid it: sessions keep running in the notification area. Click the tray icon to bring CxShell back, or turn this off in Settings > Application > Window.";
+        EnglishTexts["Startup.InstanceUnreachableTitle"] = "CxShell is already running";
+        EnglishTexts["Startup.InstanceUnreachableMessage"] =
+            "CxShell is already running but its window could not be reached. Switch to the running CxShell from the notification area or the taskbar, or end it from Task Manager, then try again.";
         EnglishTexts["ApplicationSettings.Appearance"] = "Appearance";
         EnglishTexts["ApplicationSettings.BackgroundImage"] = "Background Image";
         EnglishTexts["ApplicationSettings.BackgroundImageDescription"] = "Used by terminals when the session does not configure its own background image.";
@@ -1616,6 +1622,10 @@ public sealed class LocalizationService : INotifyPropertyChanged
         ChineseTexts["ApplicationSettings.MinimizeToTrayOnClose"] = "\u5173\u95ed\u4e3b\u7a97\u53e3\u65f6\u6700\u5c0f\u5316\u5230\u901a\u77e5\u680f";
         ChineseTexts["Tray.ShowWindow"] = "\u663e\u793a CxShell";
         ChineseTexts["Tray.Exit"] = "\u9000\u51fa";
+        ChineseTexts["Tray.MinimizeHintTitle"] = "CxShell \u4ecd\u5728\u540e\u53f0\u8fd0\u884c";
+        ChineseTexts["Tray.MinimizeHintMessage"] = "\u5173\u95ed\u7a97\u53e3\u53ea\u662f\u628a\u5b83\u9690\u85cf\u4e86\uff1a\u4f1a\u8bdd\u4ecd\u5728\u901a\u77e5\u680f\u91cc\u7ee7\u7eed\u8fd0\u884c\u3002\u70b9\u51fb\u6258\u76d8\u56fe\u6807\u5373\u53ef\u5524\u56de CxShell\uff0c\u4e5f\u53ef\u4ee5\u5728\u300c\u8bbe\u7f6e > \u5e94\u7528 > \u7a97\u53e3\u300d\u4e2d\u5173\u95ed\u6b64\u884c\u4e3a\u3002";
+        ChineseTexts["Startup.InstanceUnreachableTitle"] = "CxShell \u5df2\u7ecf\u5728\u8fd0\u884c";
+        ChineseTexts["Startup.InstanceUnreachableMessage"] = "CxShell \u5df2\u7ecf\u5728\u8fd0\u884c\uff0c\u4f46\u65e0\u6cd5\u5524\u9192\u5b83\u7684\u7a97\u53e3\u3002\u8bf7\u4ece\u901a\u77e5\u680f\u6216\u4efb\u52a1\u680f\u5207\u6362\u5230\u6b63\u5728\u8fd0\u884c\u7684 CxShell\uff0c\u6216\u5728\u4efb\u52a1\u7ba1\u7406\u5668\u4e2d\u7ed3\u675f\u5b83\u540e\u91cd\u8bd5\u3002";
         ChineseTexts["ApplicationSettings.Appearance"] = "\u5916\u89c2";
         ChineseTexts["ApplicationSettings.BackgroundImage"] = "\u80cc\u666f\u56fe";
         ChineseTexts["ApplicationSettings.BackgroundImageDescription"] = "\u4f1a\u8bdd\u672a\u5355\u72ec\u914d\u7f6e\u80cc\u666f\u56fe\u65f6\uff0c\u7ec8\u7aef\u4f7f\u7528\u6b64\u5168\u5c40\u80cc\u666f\u3002";

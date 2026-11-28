@@ -1,0 +1,44 @@
+<atom:Window xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:atom="https://atomui.net"
+             xmlns:antdicons="https://atomui.net/icons/antdesign"
+             x:Class="CxShell.Views.TrayBalloonWindow"
+             Width="360"
+             SizeToContent="Height"
+             CanResize="False"
+             ShowInTaskbar="False"
+             ShowActivated="False"
+             WindowDecorations="None"
+             TransparencyLevelHint="Transparent"
+             Background="Transparent"
+             Topmost="True"
+             WindowStartupLocation="Manual">
+
+    <Border Background="{atom:SharedTokenResource ColorBgElevated}"
+            BorderBrush="{atom:SharedTokenResource ColorBorder}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Padding="14"
+            BoxShadow="0 6 20 0 #55000000"
+            Cursor="Hand">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <ContentControl Content="{antdicons:AntDesignIconProvider Kind=BellOutlined}"
+                            Width="20"
+                            Height="20"
+                            VerticalAlignment="Top"
+                            Foreground="{atom:SharedTokenResource ColorPrimary}"/>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="TitleText"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           Foreground="{atom:SharedTokenResource ColorText}"/>
+                <TextBlock x:Name="MessageText"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{atom:SharedTokenResource ColorTextSecondary}"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+
+</atom:Window>

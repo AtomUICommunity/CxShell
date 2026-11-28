@@ -21,6 +21,7 @@ namespace CxShell;
 public partial class App : Application
 {
     private TrayIcon? _windowsTrayIcon;
+    private TrayBalloonWindow? _trayBalloon;
     private NativeMenuItem? _trayShowWindowItem;
     private NativeMenuItem? _trayExitItem;
 
@@ -76,7 +77,11 @@ public partial class App : Application
             desktop.MainWindow = new MainWindow(desktop.Args ?? Array.Empty<string>());
             InitializeWindowsTrayIcon(desktop);
             desktop.ShutdownRequested += (_, _) => PrepareMainWindowForExit(desktop);
-            desktop.Exit += (_, _) => DisposeWindowsTrayIcon();
+            desktop.Exit += (_, _) =>
+            {
+                CloseTrayBalloon();
+                DisposeWindowsTrayIcon();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -165,6 +170,59 @@ public partial class App : Application
             mainWindow.WindowState = WindowState.Normal;
 
         mainWindow.Activate();
+    }
+
+    /// <summary>
+    /// Explains once that closing the window only hid it. The main window calls
+    /// this the first time it moves itself to the notification area, so a user
+    /// who expects "close means exit" is not left wondering where the app went.
+    /// </summary>
+    public void ShowMinimizeToTrayHint()
+    {
+        if (!HasActiveTrayIcon || ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+            return;
+
+        try
+        {
+            CloseTrayBalloon();
+
+            var balloon = new TrayBalloonWindow();
+            balloon.SetContent(
+                LocalizationService.Shared.Text("Tray.MinimizeHintTitle"),
+                LocalizationService.Shared.Text("Tray.MinimizeHintMessage"));
+            balloon.BalloonClicked += (_, _) =>
+            {
+                ShowMainWindow(desktop);
+                balloon.Close();
+            };
+            balloon.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_trayBalloon, balloon))
+                    _trayBalloon = null;
+            };
+
+            _trayBalloon = balloon;
+            balloon.Show();
+        }
+        catch (Exception ex)
+        {
+            StartupReporter.Log($"Tray balloon could not be shown: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private void CloseTrayBalloon()
+    {
+        var balloon = _trayBalloon;
+        _trayBalloon = null;
+
+        try
+        {
+            balloon?.Close();
+        }
+        catch (Exception ex)
+        {
+            StartupReporter.Log($"Tray balloon could not be closed: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     private void DisposeWindowsTrayIcon()

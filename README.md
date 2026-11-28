@@ -394,6 +394,19 @@ These directories are generally not committed:
 
 `runtimes/` is mainly used for local native runtime files, such as `CxRdpBridge.dll`, `libCxRdpBridge.dylib`, and FreeRDP/WinPR dynamic libraries. For this source-available repository, these files should normally be produced by scripts or CI instead of committed from a local build machine.
 
+## Portable Mode And Single Instance
+
+By default the profile stays in `%APPDATA%\CxShell` and the logs in `%LOCALAPPDATA%\CxShell`. An unpacked copy becomes self-contained when a `data` folder next to `CxShell.exe` holds a `.portable` marker file:
+
+```
+CxShell.exe
+data/.portable
+```
+
+Sessions, settings, logs, and the instance lock then all live inside `data/`, so the whole folder can be moved, backed up, or deleted as one unit. A `data` folder without the marker is ignored, so an unrelated folder of that name never redirects the profile by accident. On Linux the same layout works next to an AppImage.
+
+Only one CxShell runs per data directory: launching the executable again hands the command line to the running instance and restores its window instead of starting a second copy. Pass `--newwin` to open an extra window anyway; `--rdp-smoke` also bypasses the check, for automation.
+
 ## Project Status
 
 CxShell is currently closer to a fast-moving usable preview than a long-term stable release. Protocol support and UI experience are still evolving, especially around the RDP bridge, VNC compatibility, the remote file editor, and cross-platform packaging.
