@@ -898,16 +898,28 @@ jobs:
           notes="$(cat <<'EOF'
           ## What's Changed
 
-          ### mRemoteNG import
+          ### RDP picture quality
 
-          - The import button now reads mRemoteNG's `confCons.xml` as well as the OpenSSH config, so existing entries do not have to be retyped. Containers become session groups, protocol and default port are mapped, `Inherit*` attributes are resolved from the enclosing container, and stored passwords are decrypted (AES-256-GCM, or the legacy Rijndael format for older files).
-          - A file protected with a master password asks for it once and retries on a wrong entry. Entries whose protocol has no local equivalent are counted and listed in the result instead of disappearing, and files protected with DPAPI are reported rather than imported with empty passwords.
+          - Sessions can ask for H.264 / AVC444 (`Session edit > RDP > graphics pipeline`). It is off by default and only applies when the graphics pipeline is enabled, because the codec needs EGFX; a server or a build without the decoder costs the codec, never the connection.
+          - Frames are now copied out of the bridge by dirty rectangle instead of whole surfaces, so large resolutions spend far less time in memory copies. The previously presented rectangle is unioned in on purpose: the host alternates two bitmaps, and skipping that shows stale regions.
 
-          ### Session layout
+          ### RDP clipboard
 
-          - The status bar under a session starts hidden, so the session gets the whole height; it can be turned back on in the appearance settings.
-          - Its actions moved onto a pill that floats inside the session: keyboard combinations and Ctrl+Alt+Del for RDP, send clipboard and Ctrl+Alt+Del for VNC. It works in windowed, full screen, detached and virtual screen windows, stays under the reconnect overlay, and can be dismissed for good from its own close button.
-          - The pill can be dragged anywhere over the frame. The spot is stored as a fraction of the free area so it survives window resizes, and a double click returns it to the bottom right corner.
+          - Images, files and rich text now cross the clipboard in both directions, on top of plain text. File copies chunk `FileContents` and honour the "lock clipboard data" flag, which is available again in the session editor.
+          - The clipboard client capabilities are sent once the channel reports monitor ready, so the file and huge-file flags are actually advertised to modern Windows servers.
+
+          ### RDP display and input
+
+          - The scale factor sent to the server is quantised to 100 / 140 / 180. Windows silently ignores both scale factors for any other value, which is why non-integer display scaling used to look like "the setting did nothing".
+          - Resolution widths are forced even (the display channel rejects odd ones), dynamic resize is debounced, and the monitor layout is pushed right after the display channel reports its capabilities instead of waiting for the window to be dragged.
+          - IME is detached from the RDP window while it has focus, so a local input method no longer swallows remote keystrokes. Switching back to a terminal tab restores it.
+          - A new diagnostic line reports the codec the server actually streams (`RDP GFX surface codec ...`), so "is H.264 really in use" is answerable from the log.
+
+          ### Tray, portable data and single instance
+
+          - Closing the main window now hides it to the notification area and keeps sessions running. The first time this happens a balloon explains it, and the behaviour can be turned off under `Settings > Application > Window`.
+          - A portable build keeps everything next to the executable: create a `data` folder containing an empty `.portable` file and the database, logs and lock file stay inside it. The marker is required on purpose, so an unrelated folder called `data` cannot swap the profile to an empty one.
+          - Only one instance runs per data directory. Launching the executable again hands the arguments to the running instance and brings its window back instead of opening a second copy; use `--newwin` to force a separate window. If the running instance cannot be reached, a dialog and `Logs/startup.log` explain it instead of the process exiting with no window at all.
           EOF
           )"
 
