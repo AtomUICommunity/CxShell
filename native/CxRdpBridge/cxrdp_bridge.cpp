@@ -3233,8 +3233,13 @@ BOOL cx_begin_paint(rdpContext* context)
     if (!context || !context->gdi)
         return FALSE;
 
+    // A failed gdi_resize leaves gdi->primary null; FreeRDP only logs a
+    // warning for a FALSE BeginPaint, so guard the whole chain instead of
+    // crashing the decode loop.
     auto* gdi = context->gdi;
-    gdi->primary->hdc->hwnd->invalid->null = TRUE;
+    auto* primary = gdi->primary;
+    if (primary && primary->hdc && primary->hdc->hwnd && primary->hdc->hwnd->invalid)
+        primary->hdc->hwnd->invalid->null = TRUE;
     return TRUE;
 }
 
@@ -3249,16 +3254,27 @@ bool push_frame(rdpContext* context)
     if (!session)
         return false;
 
+    // Publish through the bitmap that OWNS the buffer, never the cached
+    // gdi->primary_buffer. FreeRDP's gdi_init_primary assigns
+    // primary_buffer before its final allocations, and its failure path
+    // frees the bitmap without clearing the cached pointer, so after a
+    // failed gdi_resize the cached value dangles while gdi->primary is
+    // null. The bitmap data can only be freed together with gdi->primary
+    // (gdi_resize nulls it first, gdi_free drops the whole struct), so
+    // validating through the bitmap turns every such state into a skipped
+    // frame instead of an access violation in the host copy loop.
     auto* gdi = context->gdi;
-    if (!gdi->primary_buffer || gdi->width <= 0 || gdi->height <= 0)
+    auto* primary = gdi->primary;
+    if (!primary || !primary->bitmap)
+        return false;
+
+    const auto* source = static_cast<const uint8_t*>(primary->bitmap->data);
+    if (!source || gdi->width <= 0 || gdi->height <= 0)
         return false;
 
     const int width = static_cast<int>(gdi->width);
     const int height = static_cast<int>(gdi->height);
     const int stride = width * 4;
-    const auto* source = static_cast<const uint8_t*>(gdi->primary_buffer);
-    if (!source)
-        return false;
 
     std::lock_guard<std::mutex> lock(session->callback_mutex);
     if (session->frame_callback)
@@ -3400,7 +3416,34 @@ BOOL cx_desktop_resize(rdpContext* context)
         return FALSE;
 
     if (!gdi_resize(context->gdi, width, height))
-        return FALSE;
+    {
+        auto* session = get_session(context);
+        // Destructive failure: gdi_resize freed the old surface but
+        // gdi_init_primary failed, leaving gdi->primary null,
+        // gdi->primary_buffer dangling at the freed bitmap data and
+        // gdi->width/height already at the new size - the next
+        // push_frame would hand freed memory to the host (the access
+        // violation in CopyDirtyRectFromNative seen during resolution
+        // switches). Rebuild the GDI surface in place: the settings
+        // already carry the new size, and the EGFX pipeline must be
+        // re-bound because gfx->custom still references the broken
+        // struct. The abandoned struct leaks its DC - acceptable on this
+        // rare path compared with a dead or crashing session.
+        if (context->gdi->primary != nullptr || !context->instance)
+            return FALSE;
+
+        unbind_gfx_pipeline(session, context);
+        if (session)
+            notify_status(session, "RDP display surface lost; rebuilding GDI surface.");
+        if (!gdi_init(context->instance, PIXEL_FORMAT_BGRA32))
+        {
+            if (session)
+                notify_status(session, "RDP display surface rebuild failed; closing the session.");
+            freerdp_abort_connect(context->instance);
+            return FALSE;
+        }
+        bind_gfx_pipeline(session, context);
+    }
 
     if (auto* session = get_session(context))
     {
