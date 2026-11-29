@@ -33,6 +33,7 @@
 
 #include <openssl/provider.h>
 #include <openssl/err.h>
+#include <openssl/evp.h>
 
 extern "C" {
 #include <freerdp/freerdp.h>
@@ -187,6 +188,14 @@ struct CxRdpSession
     cxrdp_clipboard_image_callback clipboard_image_callback = nullptr;
     cxrdp_clipboard_files_callback clipboard_files_callback = nullptr;
     cxrdp_pointer_callback pointer_callback = nullptr;
+    cxrdp_certificate_callback certificate_callback = nullptr;
+    // The certificate hooks of one connection may run more than once for the
+    // same certificate (negotiation TLS, then NLA/CredSSP, then the RDP layer).
+    // Cache the decision so the host is asked exactly once per fingerprint and
+    // a user is never shown two identical prompts.
+    std::mutex certificate_mutex;
+    std::string certificate_decided_fingerprint;
+    int certificate_decided_value = -1;
     void* user_data = nullptr;
     std::string last_error;
     std::mutex clipboard_mutex;
@@ -324,6 +333,18 @@ UINT activate_pending_cliprdr(CxRdpSession* session);
 UINT flush_local_clipboard_format_list(CxRdpSession* session);
 void set_error(CxRdpSession* session, const std::string& message);
 void disarm_gfx_codec_probe(CxRdpSession* session);
+void reset_certificate_decision(CxRdpSession* session);
+void forget_cached_certificate(const std::string& host, int port);
+std::string sha256_hex(const uint8_t* data, size_t length);
+int evaluate_certificate(
+    CxRdpSession* session,
+    const char* host,
+    int port,
+    const char* common_name,
+    const char* issuer,
+    const char* fingerprint,
+    const char* previous_fingerprint,
+    uint32_t flags);
 
 CxRdpSession* get_session(rdpContext* context)
 {
@@ -513,9 +534,138 @@ void notify_status(CxRdpSession* session, const char* message)
         session->status_callback(session->user_data, message);
 }
 
-void notify_clipboard_text(CxRdpSession* session, const std::string& text)
+void reset_certificate_decision(CxRdpSession* session)
 {
     if (!session)
+        return;
+
+    std::lock_guard<std::mutex> lock(session->certificate_mutex);
+    session->certificate_decided_fingerprint.clear();
+    session->certificate_decided_value = -1;
+}
+
+// FreeRDP keeps the certificates it accepted in its own store
+// (%APPDATA%/FreeRDP/server/<host>_<port>.pem on Windows) and short-circuits
+// the verify callback when that copy matches. That would let a stale entry
+// bypass the host trust store - including the "certificate changed" rule - so
+// the entry for this endpoint is dropped before every connect and the decision
+// always goes through evaluate_certificate().
+void forget_cached_certificate(const std::string& host, int port)
+{
+    if (host.empty() || port <= 0)
+        return;
+
+    std::vector<std::filesystem::path> roots;
+#if defined(_WIN32)
+    if (const char* appData = std::getenv("APPDATA"))
+        roots.emplace_back(std::filesystem::path(appData) / "FreeRDP" / "server");
+#elif defined(__APPLE__)
+    if (const char* home = std::getenv("HOME"))
+        roots.emplace_back(std::filesystem::path(home) / ".config" / "freerdp" / "server");
+#else
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"))
+        roots.emplace_back(std::filesystem::path(xdg) / "freerdp" / "server");
+    if (const char* home = std::getenv("HOME"))
+        roots.emplace_back(std::filesystem::path(home) / ".config" / "freerdp" / "server");
+#endif
+
+    const std::string fileName = host + "_" + std::to_string(port) + ".pem";
+    for (const auto& root : roots)
+    {
+        std::error_code error;
+        const auto candidate = root / fileName;
+        std::filesystem::remove(candidate, error);
+    }
+}
+
+std::string sha256_hex(const uint8_t* data, size_t length)
+{
+    if (!data || length == 0)
+        return {};
+
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int digest_length = 0;
+    if (!EVP_Digest(data, length, digest, &digest_length, EVP_sha256(), nullptr))
+        return {};
+
+    std::ostringstream text;
+    text << std::hex << std::setfill('0');
+    for (unsigned int i = 0; i < digest_length; i++)
+        text << std::setw(2) << static_cast<unsigned int>(digest[i]);
+    return text.str();
+}
+
+int evaluate_certificate(
+    CxRdpSession* session,
+    const char* host,
+    int port,
+    const char* common_name,
+    const char* issuer,
+    const char* fingerprint,
+    const char* previous_fingerprint,
+    uint32_t flags)
+{
+    if (!session)
+        return CX_RDP_CERTIFICATE_ACCEPT;
+
+    // FreeRDP reports the digest in upper case on some paths and lower case on
+    // others; normalise so one certificate never produces two prompts.
+    std::string fingerprint_text = fingerprint ? fingerprint : "";
+    std::transform(
+        fingerprint_text.begin(),
+        fingerprint_text.end(),
+        fingerprint_text.begin(),
+        [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
+
+    // The decision is cached per fingerprint and the host callback runs outside
+    // the lock: it may block for as long as the user takes, and holding the
+    // mutex would deadlock this same thread on the next notify_status().
+    {
+        std::lock_guard<std::mutex> lock(session->certificate_mutex);
+        if (session->certificate_decided_value >= 0 &&
+            session->certificate_decided_fingerprint == fingerprint_text)
+        {
+            return session->certificate_decided_value;
+        }
+    }
+
+    int decision = CX_RDP_CERTIFICATE_ACCEPT;
+    if (session->certificate_callback && !fingerprint_text.empty())
+    {
+        decision = session->certificate_callback(
+            session->user_data,
+            host,
+            port,
+            common_name,
+            issuer,
+            fingerprint_text.c_str(),
+            previous_fingerprint,
+            flags);
+        if (decision != CX_RDP_CERTIFICATE_ACCEPT && decision != CX_RDP_CERTIFICATE_ACCEPT_AND_PIN)
+            decision = CX_RDP_CERTIFICATE_REJECT;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(session->certificate_mutex);
+        session->certificate_decided_fingerprint = fingerprint_text;
+        session->certificate_decided_value = decision;
+    }
+
+    std::ostringstream message;
+    message << "RDP certificate " << (decision == CX_RDP_CERTIFICATE_REJECT ? "rejected" : "accepted")
+            << " host=" << (host ? host : "<null>")
+            << " port=" << port
+            << " commonName=" << (common_name ? common_name : "<null>")
+            << " sha256=" << fingerprint_text;
+    if (previous_fingerprint && *previous_fingerprint)
+        message << " previous=" << previous_fingerprint;
+    notify_status(session, message.str().c_str());
+
+    return decision;
+}
+
+void notify_clipboard_text(CxRdpSession* session, const std::string& text)
+{    if (!session)
         return;
 
     std::lock_guard<std::mutex> lock(session->callback_mutex);
@@ -1804,18 +1954,19 @@ DWORD cx_verify_certificate(
     const char* fingerprint,
     DWORD flags)
 {
-    if (instance && instance->context)
-    {
-        auto* session = get_session(instance->context);
-        std::ostringstream message;
-        message << "RDP certificate accepted host=" << (host ? host : "<null>")
-                << " port=" << port
-                << " commonName=" << (common_name ? common_name : "<null>")
-                << " flags=0x" << std::hex << flags;
-        notify_status(session, message.str().c_str());
-    }
+    if (!instance || !instance->context)
+        return 1;
 
-    return 2;
+    const int decision = evaluate_certificate(
+        get_session(instance->context),
+        host,
+        port,
+        common_name,
+        issuer,
+        fingerprint,
+        nullptr,
+        static_cast<uint32_t>(flags));
+    return decision == CX_RDP_CERTIFICATE_REJECT ? 0 : 1;
 }
 
 DWORD cx_verify_changed_certificate(
@@ -1831,7 +1982,19 @@ DWORD cx_verify_changed_certificate(
     const char* old_fingerprint,
     DWORD flags)
 {
-    return cx_verify_certificate(instance, host, port, common_name, subject, issuer, new_fingerprint, flags);
+    if (!instance || !instance->context)
+        return 1;
+
+    const int decision = evaluate_certificate(
+        get_session(instance->context),
+        host,
+        port,
+        common_name,
+        issuer,
+        new_fingerprint,
+        old_fingerprint,
+        static_cast<uint32_t>(flags));
+    return decision == CX_RDP_CERTIFICATE_REJECT ? 0 : 1;
 }
 
 int cx_verify_x509_certificate(
@@ -1842,18 +2005,22 @@ int cx_verify_x509_certificate(
     UINT16 port,
     DWORD flags)
 {
-    if (instance && instance->context)
-    {
-        auto* session = get_session(instance->context);
-        std::ostringstream message;
-        message << "RDP X509 certificate accepted host=" << (hostname ? hostname : "<null>")
-                << " port=" << port
-                << " length=" << length
-                << " flags=0x" << std::hex << flags;
-        notify_status(session, message.str().c_str());
-    }
+    if (!instance || !instance->context)
+        return 1;
 
-    return 2;
+    // This path only receives the DER blob, so the digest is computed here.
+    // The subject and issuer stay unknown; the host shows what it was given.
+    const std::string fingerprint = sha256_hex(data, length);
+    const int decision = evaluate_certificate(
+        get_session(instance->context),
+        hostname,
+        port,
+        nullptr,
+        nullptr,
+        fingerprint.c_str(),
+        nullptr,
+        static_cast<uint32_t>(flags));
+    return decision == CX_RDP_CERTIFICATE_REJECT ? 0 : 1;
 }
 
 int cx_logon_error(freerdp* instance, UINT32 data, UINT32 type)
@@ -3974,8 +4141,20 @@ void connection_thread(CxRdpSession* session)
             freerdp_settings_set_uint32(settings, FreeRDP_DesktopWidth, initialWidth);
             freerdp_settings_set_uint32(settings, FreeRDP_DesktopHeight, initialHeight);
             freerdp_settings_set_uint32(settings, FreeRDP_ColorDepth, static_cast<uint32_t>(session->color_depth));
-            freerdp_settings_set_bool(settings, FreeRDP_IgnoreCertificate, TRUE);
-            freerdp_settings_set_bool(settings, FreeRDP_AutoAcceptCertificate, TRUE);
+            // With a host certificate callback the server certificate is really
+            // verified: FreeRDP must neither skip the check nor auto-accept, and
+            // cx_verify_* maps the host decision onto its return codes. Without
+            // a callback the old accept-all behaviour is kept so an older host
+            // keeps working against this bridge.
+            const BOOL verify_certificate = session->certificate_callback != nullptr ? TRUE : FALSE;
+            freerdp_settings_set_bool(settings, FreeRDP_IgnoreCertificate, verify_certificate ? FALSE : TRUE);
+            freerdp_settings_set_bool(settings, FreeRDP_AutoAcceptCertificate, verify_certificate ? FALSE : TRUE);
+            // FreeRDP keeps accepted certificates in its own store and answers a
+            // matching host from there without asking anybody. Declaring the
+            // certificate management as external keeps every connection going
+            // through the host callback, so the trust store below is the only
+            // authority that can accept a certificate.
+            freerdp_settings_set_bool(settings, FreeRDP_ExternalCertificateManagement, verify_certificate);
             freerdp_settings_set_bool(settings, FreeRDP_Authentication, TRUE);
             freerdp_settings_set_bool(settings, FreeRDP_AutoLogonEnabled, TRUE);
             freerdp_settings_set_bool(settings, FreeRDP_LogonNotify, TRUE);
@@ -4399,7 +4578,8 @@ CX_RDP_API uint32_t cxrdp_get_capabilities(void)
                             CX_RDP_CAPABILITY_CLIPBOARD_RICH_TEXT |
                             CX_RDP_CAPABILITY_CLIPBOARD_LOCK |
                             CX_RDP_CAPABILITY_MULTI_MONITOR |
-                            CX_RDP_CAPABILITY_GFX_H264;
+                            CX_RDP_CAPABILITY_GFX_H264 |
+                            CX_RDP_CAPABILITY_CERTIFICATE_VERIFICATION;
     if (has_native_audio_backend())
         capabilities |= CX_RDP_CAPABILITY_AUDIO_PLAYBACK | CX_RDP_CAPABILITY_MICROPHONE;
     return capabilities;
@@ -4438,6 +4618,21 @@ CX_RDP_API void cxrdp_set_callbacks(
     session->status_callback = status_callback;
     session->disconnect_callback = disconnect_callback;
     session->user_data = user_data;
+}
+
+CX_RDP_API int cxrdp_set_certificate_callback(void* handle, cxrdp_certificate_callback callback)
+{
+    auto* session = static_cast<CxRdpSession*>(handle);
+    if (!session)
+        return -1;
+    if (session->running)
+    {
+        set_error(session, "RDP certificate callback must be registered before connecting.");
+        return -2;
+    }
+
+    session->certificate_callback = callback;
+    return 0;
 }
 
 CX_RDP_API void cxrdp_set_clipboard_callback(
@@ -4505,6 +4700,8 @@ CX_RDP_API int cxrdp_connect(
     if (session->running)
         return 0;
 
+    reset_certificate_decision(session);
+
 #if defined(_WIN32)
     if (!session->wsa_started)
     {
@@ -4525,6 +4722,8 @@ CX_RDP_API int cxrdp_connect(
 
     session->host = host ? host : "";
     session->port = port > 0 ? port : 3389;
+    if (session->certificate_callback)
+        forget_cached_certificate(session->host, session->port);
     const auto credentials = parse_rdp_credentials(username);
     session->username = credentials.username;
     session->domain = credentials.domain;

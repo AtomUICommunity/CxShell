@@ -336,6 +336,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         AgentPanel.PropertyChanged += OnAgentPanelPropertyChanged;
         _localization.SetLanguage(_sessionTreeVm.Settings.UiLanguage);
         SshHostKeyTrustService.Shared.Configure(_sessionTreeVm.Settings);
+        RdpCertificateTrustService.Shared.Configure(_sessionTreeVm.Settings);
         SessionRecordingService.Shared.Configure(_sessionTreeVm.Settings);
         UrlProtocolRegistrationService.Apply(_sessionTreeVm.Settings.RegisterExternalUrlProtocols);
         _ = Task.Run(() => SessionRecordingService.Shared.CleanupExpiredAsync());
@@ -915,6 +916,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         AgentPanel.RefreshPermissionModeFromSettings(settings.AgentPermissionMode);
         AgentPanel.RefreshProviderStatus();
         SshHostKeyTrustService.Shared.Configure(settings);
+        RdpCertificateTrustService.Shared.Configure(settings);
         SessionRecordingService.Shared.Configure(settings);
         foreach (var tab in Tabs.Where(item => item.IsTerminalSession))
         {

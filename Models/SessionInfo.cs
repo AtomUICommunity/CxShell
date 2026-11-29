@@ -342,6 +342,8 @@ public class ApplicationSettings
     public int BackgroundImageOpacity { get; set; } = 100;
     public bool ConfirmSshHostKeyOnFirstConnection { get; set; } = true;
     public bool BlockChangedSshHostKeys { get; set; } = true;
+    public bool ConfirmRdpCertificateOnFirstConnection { get; set; } = true;
+    public bool BlockChangedRdpCertificates { get; set; } = true;
     public bool RecordTerminalSessions { get; set; }
     private int _recordingRetentionDays = 30;
 
