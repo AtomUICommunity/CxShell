@@ -784,9 +784,9 @@
                         HorizontalAlignment="Left"
                         VerticalAlignment="Stretch"
                         ClipToBounds="True">
-                    <views:SftpPanelView DataContext="{Binding Sftp}"
+                    <views:SftpPanelView DataContext="{Binding Sftp, x:CompileBindings=False}"
                                          IsPanelCloseButtonVisible="True"
-                                         PanelCloseCommand="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).ToggleSftpCommand}"/>
+                                         PanelCloseCommand="{Binding $parent[Window].DataContext.ToggleSftpCommand, x:CompileBindings=False}"/>
                 </Border>
                 <Border Grid.Column="1"
                         x:Name="SftpSplitterHandle"
@@ -886,9 +886,9 @@
                                                          ButtonType="Text"
                                                          Shape="Circle"
                                                          Icon="{antdicons:AntDesignIconProvider Kind=LoginOutlined}"
-                                                         Command="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).ConnectRecentSessionCommand}"
+                                                         Command="{Binding $parent[Window].DataContext.ConnectRecentSessionCommand, x:CompileBindings=False}"
                                                          CommandParameter="{Binding}"
-                                                         atom:ToolTip.Tip="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).ConnectRecentSessionText}"
+                                                         atom:ToolTip.Tip="{Binding $parent[Window].DataContext.ConnectRecentSessionText, x:CompileBindings=False}"
                                                          VerticalAlignment="Center"/>
                                         </Grid>
                                     </DataTemplate>
@@ -966,7 +966,7 @@
                         <!-- 当前 Tab 的终端内容 -->
                         <Grid Grid.Row="1"
                               IsVisible="{Binding IsSingleTabContentVisible}">
-                            <Grid IsVisible="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).IsSelectedTerminalSession}"
+                            <Grid IsVisible="{Binding $parent[Window].DataContext.IsSelectedTerminalSession, x:CompileBindings=False}"
                                   RowDefinitions="Auto,*">
                                 <Border Grid.Row="0"
                                         IsVisible="{Binding SelectedTab.IsKeyboardBroadcastBarVisible}"
@@ -990,12 +990,12 @@
                                                     Grid.Row="1"
                                                     DataContext="{Binding SelectedTab.Terminal, x:CompileBindings=False}"/>
                             </Grid>
-                            <views:VncView DataContext="{Binding SelectedTab.Vnc}"
-                                           IsVisible="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).IsSelectedVncSession}"/>
-                            <views:RdpView DataContext="{Binding SelectedTab.Rdp}"
-                                           IsVisible="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).IsSelectedRdpSession}"/>
-                            <views:SftpPanelView DataContext="{Binding SelectedTab.FileTransfer}"
-                                                 IsVisible="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).IsSelectedFileTransferSession}"/>
+                            <views:VncView DataContext="{Binding SelectedTab.Vnc, x:CompileBindings=False}"
+                                           IsVisible="{Binding $parent[Window].DataContext.IsSelectedVncSession, x:CompileBindings=False}"/>
+                            <views:RdpView DataContext="{Binding SelectedTab.Rdp, x:CompileBindings=False}"
+                                           IsVisible="{Binding $parent[Window].DataContext.IsSelectedRdpSession, x:CompileBindings=False}"/>
+                            <views:SftpPanelView DataContext="{Binding SelectedTab.FileTransfer, x:CompileBindings=False}"
+                                                 IsVisible="{Binding $parent[Window].DataContext.IsSelectedFileTransferSession, x:CompileBindings=False}"/>
                         </Grid>
 
                         <!-- 多标签排列内容 -->
@@ -1051,10 +1051,10 @@
                             IsVisible="{Binding IsMonitorPanelVisible}">
                     <GridSplitter Width="3" HorizontalAlignment="Left"
                                   Background="{atom:SharedTokenResource ColorSplit}"/>
-                    <views:ServerMonitorView DataContext="{Binding Monitor}"
+                    <views:ServerMonitorView DataContext="{Binding Monitor, x:CompileBindings=False}"
                                              Width="280"
                                              IsPanelCloseButtonVisible="True"
-                                             PanelCloseCommand="{Binding #MainWindowRoot.((vm:MainWindowViewModel)DataContext).ToggleMonitorCommand}"/>
+                                             PanelCloseCommand="{Binding $parent[Window].DataContext.ToggleMonitorCommand, x:CompileBindings=False}"/>
                 </StackPanel>
                 <Border Grid.Column="4"
                         x:Name="AgentSplitterHandle"

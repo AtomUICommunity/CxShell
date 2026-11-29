@@ -160,25 +160,25 @@
 
                     <views:ApplicationSettingsPage Grid.Row="1"
                                                    DataContext="{Binding ApplicationSettings}"
-                                                   IsVisible="{Binding #SettingsCenter.((vm:SettingsCenterViewModel)DataContext).IsApplicationSelected}"/>
+                                                   IsVisible="{Binding #SettingsCenter.DataContext.IsApplicationSelected, x:CompileBindings=False}"/>
                     <views:AgentSettingsPage Grid.Row="1"
                                              DataContext="{Binding ApplicationSettings}"
-                                             IsVisible="{Binding #SettingsCenter.((vm:SettingsCenterViewModel)DataContext).IsAgentSelected}"/>
+                                             IsVisible="{Binding #SettingsCenter.DataContext.IsAgentSelected, x:CompileBindings=False}"/>
                     <views:ConnectionAuditPage Grid.Row="1"
                                                DataContext="{Binding ConnectionAudit}"
-                                               IsVisible="{Binding #SettingsCenter.((vm:SettingsCenterViewModel)DataContext).IsAuditSelected}"/>
+                                               IsVisible="{Binding #SettingsCenter.DataContext.IsAuditSelected, x:CompileBindings=False}"/>
                     <views:SessionRecordingPage Grid.Row="1"
                                                 DataContext="{Binding SessionRecordings}"
-                                                IsVisible="{Binding #SettingsCenter.((vm:SettingsCenterViewModel)DataContext).IsRecordingsSelected}"/>
+                                                IsVisible="{Binding #SettingsCenter.DataContext.IsRecordingsSelected, x:CompileBindings=False}"/>
                     <views:TrustedHostsPage Grid.Row="1"
                                             DataContext="{Binding ApplicationSettings}"
-                                            IsVisible="{Binding #SettingsCenter.((vm:SettingsCenterViewModel)DataContext).IsTrustedHostsSelected}"/>
+                                            IsVisible="{Binding #SettingsCenter.DataContext.IsTrustedHostsSelected, x:CompileBindings=False}"/>
                     <views:AboutPage Grid.Row="1"
-                                     DataContext="{Binding #SettingsCenter.DataContext}"
-                                     IsVisible="{Binding #SettingsCenter.((vm:SettingsCenterViewModel)DataContext).IsAboutSelected}"/>
+                                     DataContext="{Binding #SettingsCenter.DataContext, x:CompileBindings=False}"
+                                     IsVisible="{Binding #SettingsCenter.DataContext.IsAboutSelected, x:CompileBindings=False}"/>
                     <views:DonationPage Grid.Row="1"
-                                        DataContext="{Binding #SettingsCenter.DataContext}"
-                                        IsVisible="{Binding #SettingsCenter.((vm:SettingsCenterViewModel)DataContext).IsSupportDonateSelected}"/>
+                                        DataContext="{Binding #SettingsCenter.DataContext, x:CompileBindings=False}"
+                                        IsVisible="{Binding #SettingsCenter.DataContext.IsSupportDonateSelected, x:CompileBindings=False}"/>
                 </Grid>
             </Border>
         </Grid>

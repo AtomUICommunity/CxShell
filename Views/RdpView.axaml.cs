@@ -1382,15 +1382,6 @@ public partial class RdpView : UserControl
             return;
 
         vm.SendKey(key, down);
-
-        // A lock key just flipped the local LED state by the time its key-up
-        // arrives. The forwarded scancode toggles the remote side, and the
-        // synchronize event re-asserts the authoritative local state so the
-        // two cannot drift apart when the server resets the toggle during
-        // logon or ignores the toggle scancode.
-        if (!down && RdpKeyboardScancodes.IsLockKey(e.Key))
-            SyncLocalLockKeysToRemote();
-
         e.Handled = true;
     }
 
@@ -1840,8 +1831,8 @@ public partial class RdpView : UserControl
 
         if (e.Key >= Key.NumPad0 && e.Key <= Key.NumPad9)
         {
-            scancode = RdpKeyboardScancodes.NumPadDigitScancode(e.Key);
-            return scancode != 0;
+            scancode = 0x52 + (uint)(e.Key - Key.NumPad0);
+            return true;
         }
 
         needsShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
