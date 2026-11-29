@@ -114,6 +114,10 @@ public sealed class RdpBridgeClient : IDisposable
     private const uint ClipboardLockCapability = 0x00020000;
     private const uint MultiMonitorApiVersion = 15;
     private const uint MultiMonitorCapability = 0x00040000;
+    private const uint CertificateApiVersion = 16;
+    private const uint CertificateCapability = 0x00100000;
+    private const int CertificateDecisionReject = 0;
+    private const int CertificateDecisionAccept = 1;
     private static readonly object DebugLogLock = new();
     private static readonly object NativeLoadFailureLock = new();
     private static readonly bool DetailedDebugLogEnabled = IsEnvironmentFlagEnabled("CXSHELL_RDP_DEBUG_LOG");
@@ -132,10 +136,13 @@ public sealed class RdpBridgeClient : IDisposable
     private readonly FrameCallback _frameCallback;
     private readonly StatusCallback _statusCallback;
     private readonly DisconnectCallback _disconnectCallback;
+    private readonly CertificateCallback _certificateCallback;
     private readonly ClipboardTextCallback _clipboardTextCallback;
     private readonly ClipboardImageCallback _clipboardImageCallback;
     private readonly ClipboardFilesCallback _clipboardFilesCallback;
     private readonly PointerCallback _pointerCallback;
+    private readonly RdpCertificateTrustService _certificateTrust = RdpCertificateTrustService.Shared;
+    private bool _certificateVerificationEnabled;
     private bool _supportsClipboardImage;
     private bool _supportsClipboardFiles;
     private bool _supportsClipboardRichText;
@@ -207,6 +214,7 @@ public sealed class RdpBridgeClient : IDisposable
         _frameCallback = OnFrame;
         _statusCallback = OnStatus;
         _disconnectCallback = OnDisconnected;
+        _certificateCallback = OnCertificateVerification;
         _clipboardTextCallback = OnClipboardText;
         _clipboardImageCallback = OnClipboardImage;
         _clipboardFilesCallback = OnClipboardFiles;
@@ -296,6 +304,19 @@ public sealed class RdpBridgeClient : IDisposable
 
         _frameMarkerSupported = nativeApiVersion >= FrameMarkerApiVersion &&
                                 (nativeCapabilities & FrameMarkerCapability) != 0;
+        _certificateVerificationEnabled = nativeApiVersion >= CertificateApiVersion &&
+                                          (nativeCapabilities & CertificateCapability) != 0;
+        if (_certificateVerificationEnabled)
+        {
+            // The bridge asks this callback before it accepts the server
+            // certificate and reuses one answer per fingerprint, so a session
+            // that negotiates TLS twice does not prompt twice.
+            NativeMethods.cxrdp_set_certificate_callback(_handle, _certificateCallback);
+        }
+        else
+        {
+            DebugLog("native bridge does not verify RDP certificates (API < 16); the server certificate is accepted unchecked.");
+        }
         _supportsSyncLockKeys = nativeApiVersion >= SyncLockKeysApiVersion &&
                                 (nativeCapabilities & SyncLockKeysCapability) != 0;
         if (nativeApiVersion >= PointerShapeApiVersion &&
@@ -954,6 +975,10 @@ public sealed class RdpBridgeClient : IDisposable
         }
 
         DebugLog("disconnect requested");
+        // A prompt still waiting for an answer would otherwise keep the native
+        // worker blocked inside cxrdp_disconnect() until its timeout.
+        if (_certificateVerificationEnabled)
+            RdpCertificatePromptService.CancelPending();
         NativeMethods.cxrdp_disconnect(_handle);
         NativeMethods.cxrdp_destroy(_handle);
         _handle = IntPtr.Zero;
@@ -1498,6 +1523,57 @@ public sealed class RdpBridgeClient : IDisposable
         Disconnected?.Invoke();
     }
 
+    /// <summary>
+    /// Runs on the native connect thread while FreeRDP verifies the server
+    /// certificate. Asking the user blocks that worker, which is why the trust
+    /// service is consulted here instead of the UI layer: the answer has to be
+    /// known before the handshake continues.
+    /// </summary>
+    private int OnCertificateVerification(
+        IntPtr userData,
+        IntPtr host,
+        int port,
+        IntPtr commonName,
+        IntPtr issuer,
+        IntPtr fingerprint,
+        IntPtr previousFingerprint,
+        uint flags)
+    {
+        try
+        {
+            // A tunnel or proxy relay makes the bridge dial 127.0.0.1, but the
+            // operator recognises the session by its real target, and that is
+            // also what the trust store is keyed on.
+            var effectiveHost = string.IsNullOrWhiteSpace(_profileCacheHost)
+                ? ReadUtf8(host)
+                : _profileCacheHost;
+            var effectivePort = _profileCachePort > 0
+                ? _profileCachePort
+                : port > 0 ? port : 3389;
+
+            var observation = new RdpCertificateObservation(
+                effectiveHost,
+                effectivePort,
+                ReadUtf8(commonName),
+                ReadUtf8(issuer),
+                ReadUtf8(fingerprint));
+
+            DebugLog($"certificate verify host={SanitizeLogValue(effectiveHost)} port={effectivePort} cn={SanitizeLogValue(observation.CommonName)} sha256={observation.Fingerprint} previous={ReadUtf8(previousFingerprint)} flags=0x{flags:X}");
+
+            var trusted = _certificateTrust.IsTrusted(observation);
+            DebugLog($"certificate decision host={SanitizeLogValue(effectiveHost)} trusted={trusted}");
+            return trusted ? CertificateDecisionAccept : CertificateDecisionReject;
+        }
+        catch (Exception ex)
+        {
+            DebugLog($"certificate verification failed: {ex.GetType().Name}: {ex.Message}");
+            return CertificateDecisionReject;
+        }
+    }
+
+    private static string ReadUtf8(IntPtr pointer)
+        => pointer == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(pointer) ?? string.Empty;
+
     private void OnPointer(IntPtr userData, int kind, int width, int height, int hotX, int hotY, IntPtr bgraPixels)
     {
         byte[]? copy = null;
@@ -1695,6 +1771,17 @@ public sealed class RdpBridgeClient : IDisposable
         int hotY,
         IntPtr bgraPixels);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int CertificateCallback(
+        IntPtr userData,
+        IntPtr host,
+        int port,
+        IntPtr commonName,
+        IntPtr issuer,
+        IntPtr fingerprint,
+        IntPtr previousFingerprint,
+        uint flags);
+
     private static class NativeMethods
     {
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
@@ -1716,6 +1803,11 @@ public sealed class RdpBridgeClient : IDisposable
             StatusCallback statusCallback,
             DisconnectCallback disconnectCallback,
             IntPtr userData);
+
+        [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int cxrdp_set_certificate_callback(
+            IntPtr handle,
+            CertificateCallback certificateCallback);
 
         [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
         public static extern void cxrdp_set_clipboard_callback(

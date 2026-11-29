@@ -1201,6 +1201,28 @@ public sealed class LocalizationService : INotifyPropertyChanged
         EnglishTexts["SshHostKey.Cancel"] = "Cancel";
         EnglishTexts["SshHostKey.TrustOnce"] = "Trust once";
         EnglishTexts["SshHostKey.TrustPermanently"] = "Trust permanently";
+
+        EnglishTexts["ApplicationSettings.RdpSecurity"] = "RDP certificate security";
+        EnglishTexts["ApplicationSettings.ConfirmRdpCertificateOnFirstConnection"] = "Ask before trusting an unknown RDP server certificate";
+        EnglishTexts["ApplicationSettings.BlockChangedRdpCertificates"] = "Block RDP connections whose certificate changed";
+        EnglishTexts["ApplicationSettings.KnownRdpCertificates"] = "Trusted RDP certificates";
+        EnglishTexts["ApplicationSettings.NoKnownRdpCertificates"] = "No RDP certificate has been trusted yet.";
+        EnglishTexts["ApplicationSettings.RdpRemoveCertificate"] = "Remove trusted certificate";
+        EnglishTexts["ApplicationSettings.RdpRemoveCertificateConfirmTitle"] = "Remove trusted certificate";        EnglishTexts["ApplicationSettings.RdpRemoveCertificateConfirmMessage"] = "Remove the trusted certificate for {0}? The next connection will ask again.";
+        EnglishTexts["ApplicationSettings.RdpCertificateNoCommonName"] = "no common name";
+
+        EnglishTexts["RdpCertificate.Title"] = "Verify RDP Server Certificate";
+        EnglishTexts["RdpCertificate.UnknownWarning"] = "This RDP server presents a certificate that has not been seen before. Compare the fingerprint with the server before trusting it.";
+        EnglishTexts["RdpCertificate.ChangedWarning"] = "The saved certificate for this server has changed. This may indicate a rebuilt server or a man-in-the-middle attack.";
+        EnglishTexts["RdpCertificate.Host"] = "Server";
+        EnglishTexts["RdpCertificate.CommonName"] = "Common name";
+        EnglishTexts["RdpCertificate.Issuer"] = "Issuer";
+        EnglishTexts["RdpCertificate.Fingerprint"] = "SHA-256 fingerprint";
+        EnglishTexts["RdpCertificate.PreviousFingerprint"] = "Saved fingerprint";
+        EnglishTexts["RdpCertificate.NotReported"] = "not reported by the server";
+        EnglishTexts["RdpCertificate.Cancel"] = "Cancel";
+        EnglishTexts["RdpCertificate.TrustOnce"] = "Trust once";
+        EnglishTexts["RdpCertificate.TrustPermanently"] = "Trust permanently";
         EnglishTexts["Audit.Title"] = "Connection audit";
         EnglishTexts["Audit.Description"] = "Recent connection activity is stored locally. Passwords and private keys are never recorded.";
         EnglishTexts["Audit.FilterPlaceholder"] = "Filter by session, host, protocol, or detail";
@@ -1779,6 +1801,29 @@ public sealed class LocalizationService : INotifyPropertyChanged
         ChineseTexts["SshHostKey.Cancel"] = "\u53d6\u6d88";
         ChineseTexts["SshHostKey.TrustOnce"] = "\u4ec5\u672c\u6b21\u4fe1\u4efb";
         ChineseTexts["SshHostKey.TrustPermanently"] = "\u6c38\u4e45\u4fe1\u4efb";
+
+        ChineseTexts["ApplicationSettings.RdpSecurity"] = "RDP 证书安全";
+        ChineseTexts["ApplicationSettings.ConfirmRdpCertificateOnFirstConnection"] = "首次连接时询问是否信任未知的 RDP 服务器证书";
+        ChineseTexts["ApplicationSettings.BlockChangedRdpCertificates"] = "RDP 服务器证书变化时阻止连接";
+        ChineseTexts["ApplicationSettings.KnownRdpCertificates"] = "已信任的 RDP 证书";
+        ChineseTexts["ApplicationSettings.NoKnownRdpCertificates"] = "还没有信任过任何 RDP 证书。";
+        ChineseTexts["ApplicationSettings.RdpRemoveCertificate"] = "移除已信任证书";
+        ChineseTexts["ApplicationSettings.RdpRemoveCertificateConfirmTitle"] = "移除已信任证书";
+        ChineseTexts["ApplicationSettings.RdpRemoveCertificateConfirmMessage"] = "确定移除 {0} 的已信任证书吗？下次连接将重新询问。";
+        ChineseTexts["ApplicationSettings.RdpCertificateNoCommonName"] = "无通用名";
+
+        ChineseTexts["RdpCertificate.Title"] = "验证 RDP 服务器证书";
+        ChineseTexts["RdpCertificate.UnknownWarning"] = "这是首次连接该 RDP 服务器。信任前请核对证书指纹与服务端是否一致。";
+        ChineseTexts["RdpCertificate.ChangedWarning"] = "该服务器已保存的证书发生了变化。这可能是服务器重装，也可能存在中间人攻击。";
+        ChineseTexts["RdpCertificate.Host"] = "服务器";
+        ChineseTexts["RdpCertificate.CommonName"] = "通用名";
+        ChineseTexts["RdpCertificate.Issuer"] = "颁发者";
+        ChineseTexts["RdpCertificate.Fingerprint"] = "SHA-256 指纹";
+        ChineseTexts["RdpCertificate.PreviousFingerprint"] = "已保存指纹";
+        ChineseTexts["RdpCertificate.NotReported"] = "服务端未提供";
+        ChineseTexts["RdpCertificate.Cancel"] = "取消";
+        ChineseTexts["RdpCertificate.TrustOnce"] = "仅本次信任";
+        ChineseTexts["RdpCertificate.TrustPermanently"] = "永久信任";
         ChineseTexts["Audit.Title"] = "\u8fde\u63a5\u5ba1\u8ba1";
         ChineseTexts["Audit.Description"] = "\u6700\u8fd1\u7684\u8fde\u63a5\u6d3b\u52a8\u4ec5\u4fdd\u5b58\u5728\u672c\u673a\u3002\u4e0d\u4f1a\u8bb0\u5f55\u5bc6\u7801\u548c\u79c1\u94a5\u3002";
         ChineseTexts["Audit.FilterPlaceholder"] = "\u6309\u4f1a\u8bdd\u3001\u4e3b\u673a\u3001\u534f\u8bae\u6216\u8be6\u7ec6\u4fe1\u606f\u7b5b\u9009";

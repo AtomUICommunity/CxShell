@@ -280,6 +280,25 @@
             </StackPanel>
 
             <StackPanel Spacing="8">
+                <TextBlock Text="{Binding RdpSecurityText}"
+                           FontWeight="SemiBold"
+                           Foreground="{atom:SharedTokenResource ColorText}"/>
+                <Border Background="{atom:SharedTokenResource ColorBgLayout}"
+                        BorderBrush="{atom:SharedTokenResource ColorSplit}"
+                        BorderThickness="1"
+                        CornerRadius="5"
+                        Padding="12,10">
+                    <StackPanel Spacing="9">
+                        <atom:CheckBox Content="{Binding ConfirmRdpCertificateOnFirstConnectionText}"
+                                       IsChecked="{Binding ConfirmRdpCertificateOnFirstConnection, Mode=TwoWay}"/>
+                        <atom:CheckBox Content="{Binding BlockChangedRdpCertificatesText}"
+                                       IsChecked="{Binding BlockChangedRdpCertificates, Mode=TwoWay}"/>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+
+            <StackPanel Spacing="8">
                 <TextBlock Text="{Binding ExternalLaunchText}"
                            FontWeight="SemiBold"
                            Foreground="{atom:SharedTokenResource ColorText}"/>

@@ -23,6 +23,11 @@ public partial class SettingsCenterWindow : Window
                 this,
                 viewModel.ApplicationSettings.RemoveKnownHostConfirmTitleText,
                 viewModel.ApplicationSettings.BuildRemoveKnownHostConfirmMessage(hostKey));
+        viewModel.ApplicationSettings.ConfirmRemoveRdpCertificateAsync = certificate =>
+            AtomUiDialogService.ShowConfirmAsync(
+                this,
+                viewModel.ApplicationSettings.RemoveRdpCertificateConfirmTitleText,
+                viewModel.ApplicationSettings.BuildRemoveRdpCertificateConfirmMessage(certificate));
         Closed += (_, _) => viewModel.Dispose();
     }
 

@@ -43,6 +43,43 @@ public sealed partial class KnownSshHostKeyItemViewModel : ObservableObject
     }
 }
 
+public sealed partial class KnownRdpCertificateItemViewModel : ObservableObject
+{
+    private readonly Func<KnownRdpCertificateItemViewModel, Task> _remove;
+
+    public KnownRdpCertificateItemViewModel(
+        KnownRdpCertificate certificate,
+        Func<KnownRdpCertificateItemViewModel, Task> remove)
+    {
+        Certificate = certificate;
+        _remove = remove;
+    }
+
+    public KnownRdpCertificate Certificate { get; }
+    public string EndpointText => $"{Certificate.Host}:{Certificate.Port}";
+    public string CommonNameText => string.IsNullOrWhiteSpace(Certificate.CommonName)
+        ? LocalizationService.Shared.Text("ApplicationSettings.RdpCertificateNoCommonName")
+        : Certificate.CommonName;
+    public string FingerprintText => RdpCertificatePromptViewModel.FormatFingerprint(Certificate.Fingerprint);
+    public string LastSeenText => string.Format(
+        LocalizationService.Shared.Text("ApplicationSettings.SshLastSeen"),
+        Certificate.LastSeenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+    public string RemoveText => LocalizationService.Shared.Text("ApplicationSettings.RdpRemoveCertificate");
+
+    [RelayCommand]
+    private async Task Remove()
+    {
+        await _remove(this);
+    }
+
+    public void NotifyLocalizationChanged()
+    {
+        OnPropertyChanged(nameof(CommonNameText));
+        OnPropertyChanged(nameof(LastSeenText));
+        OnPropertyChanged(nameof(RemoveText));
+    }
+}
+
 public partial class ApplicationSettingsViewModel : ObservableObject
 {
     private readonly ApplicationSettings _settings;
@@ -51,8 +88,10 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     private readonly Action<string> _applyTheme;
     private readonly LocalizationService _localization = LocalizationService.Shared;
     private readonly SshHostKeyTrustService _hostKeyTrust = SshHostKeyTrustService.Shared;
+    private readonly RdpCertificateTrustService _certificateTrust = RdpCertificateTrustService.Shared;
 
     public Func<KnownSshHostKey, Task<bool>>? ConfirmRemoveKnownHostAsync { get; set; }
+    public Func<KnownRdpCertificate, Task<bool>>? ConfirmRemoveRdpCertificateAsync { get; set; }
 
     [ObservableProperty] private bool _showSessionManagerOnStartup;
     [ObservableProperty] private bool _minimizeToTrayOnClose;
@@ -68,6 +107,8 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     [ObservableProperty] private bool _includePrereleaseUpdates;
     [ObservableProperty] private bool _confirmSshHostKeyOnFirstConnection;
     [ObservableProperty] private bool _blockChangedSshHostKeys;
+    [ObservableProperty] private bool _confirmRdpCertificateOnFirstConnection;
+    [ObservableProperty] private bool _blockChangedRdpCertificates;
     [ObservableProperty] private bool _allowExternalLaunch;
     [ObservableProperty] private bool _confirmExternalLaunch;
     [ObservableProperty] private bool _registerExternalUrlProtocols;
@@ -112,6 +153,7 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     private readonly AgentModelCatalogClient _agentModelCatalogClient;
 
     public ObservableCollection<KnownSshHostKeyItemViewModel> KnownHosts { get; } = new();
+    public ObservableCollection<KnownRdpCertificateItemViewModel> KnownRdpCertificates { get; } = new();
     public ObservableCollection<ISelectOption> AgentPermissionModeOptions { get; } = new();
     public ObservableCollection<ISelectOption> AgentProviderTypeOptions { get; } = new();
     public ObservableCollection<ISelectOption> AgentModelOptions { get; } = new();
@@ -143,7 +185,16 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     public string BlockChangedSshHostKeysText => Text("ApplicationSettings.BlockChangedSshHostKeys");
     public string KnownHostsText => Text("ApplicationSettings.KnownHosts");
     public string NoKnownHostsText => Text("ApplicationSettings.NoKnownHosts");
+    public string RdpSecurityText => Text("ApplicationSettings.RdpSecurity");
+    public string ConfirmRdpCertificateOnFirstConnectionText => Text("ApplicationSettings.ConfirmRdpCertificateOnFirstConnection");
+    public string BlockChangedRdpCertificatesText => Text("ApplicationSettings.BlockChangedRdpCertificates");
+    public string KnownRdpCertificatesText => Text("ApplicationSettings.KnownRdpCertificates");
+    public string NoKnownRdpCertificatesText => Text("ApplicationSettings.NoKnownRdpCertificates");
+    public string BuildRemoveRdpCertificateConfirmMessage(KnownRdpCertificate certificate) => string.Format(
+        Text("ApplicationSettings.RdpRemoveCertificateConfirmMessage"),
+        $"{certificate.Host}:{certificate.Port}");
     public string RemoveKnownHostConfirmTitleText => Text("ApplicationSettings.SshRemoveKnownHostConfirmTitle");
+    public string RemoveRdpCertificateConfirmTitleText => Text("ApplicationSettings.RdpRemoveCertificateConfirmTitle");
     public string BuildRemoveKnownHostConfirmMessage(KnownSshHostKey hostKey) => string.Format(
         Text("ApplicationSettings.SshRemoveKnownHostConfirmMessage"),
         $"{hostKey.Host}:{hostKey.Port}");
@@ -224,6 +275,7 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     public string EnglishText => Text("Language.English");
     public string CloseText => Text("ApplicationSettings.Close");
     public bool HasKnownHosts => KnownHosts.Count > 0;
+    public bool HasKnownRdpCertificates => KnownRdpCertificates.Count > 0;
 
     public bool IsDarkThemeSelected
     {
@@ -292,6 +344,8 @@ public partial class ApplicationSettingsViewModel : ObservableObject
         _includePrereleaseUpdates = settings.IncludePrereleaseUpdates;
         _confirmSshHostKeyOnFirstConnection = settings.ConfirmSshHostKeyOnFirstConnection;
         _blockChangedSshHostKeys = settings.BlockChangedSshHostKeys;
+        _confirmRdpCertificateOnFirstConnection = settings.ConfirmRdpCertificateOnFirstConnection;
+        _blockChangedRdpCertificates = settings.BlockChangedRdpCertificates;
         _allowExternalLaunch = settings.AllowExternalLaunch;
         _confirmExternalLaunch = settings.ConfirmExternalLaunch;
         _registerExternalUrlProtocols = settings.RegisterExternalUrlProtocols;
@@ -341,7 +395,9 @@ public partial class ApplicationSettingsViewModel : ObservableObject
         _globalProxyPassword = PasswordEncryptionService.DecryptEncrypted(globalProxy.Password);
         RebuildGlobalProxyTypeOptions(globalProxy.Protocol);
         _hostKeyTrust.Configure(settings);
+        _certificateTrust.Configure(settings);
         ReloadKnownHosts();
+        ReloadKnownRdpCertificates();
         RefreshAgentProviderStatus();
         _localization.LanguageChanged += OnLanguageChanged;
     }
@@ -442,6 +498,18 @@ public partial class ApplicationSettingsViewModel : ObservableObject
     partial void OnBlockChangedSshHostKeysChanged(bool value)
     {
         _settings.BlockChangedSshHostKeys = value;
+        Persist();
+    }
+
+    partial void OnConfirmRdpCertificateOnFirstConnectionChanged(bool value)
+    {
+        _settings.ConfirmRdpCertificateOnFirstConnection = value;
+        Persist();
+    }
+
+    partial void OnBlockChangedRdpCertificatesChanged(bool value)
+    {
+        _settings.BlockChangedRdpCertificates = value;
         Persist();
     }
 
@@ -976,6 +1044,9 @@ public partial class ApplicationSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(SshSecurityText));
         OnPropertyChanged(nameof(ConfirmSshHostKeyOnFirstConnectionText));
         OnPropertyChanged(nameof(BlockChangedSshHostKeysText));
+        OnPropertyChanged(nameof(RdpSecurityText));
+        OnPropertyChanged(nameof(ConfirmRdpCertificateOnFirstConnectionText));
+        OnPropertyChanged(nameof(BlockChangedRdpCertificatesText));
         OnPropertyChanged(nameof(ExternalLaunchText));
         OnPropertyChanged(nameof(AllowExternalLaunchText));
         OnPropertyChanged(nameof(ConfirmExternalLaunchText));
@@ -984,6 +1055,8 @@ public partial class ApplicationSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ExternalLaunchTrustCountText));
         OnPropertyChanged(nameof(KnownHostsText));
         OnPropertyChanged(nameof(NoKnownHostsText));
+        OnPropertyChanged(nameof(KnownRdpCertificatesText));
+        OnPropertyChanged(nameof(NoKnownRdpCertificatesText));
         OnPropertyChanged(nameof(RecordingText));
         OnPropertyChanged(nameof(RecordTerminalSessionsText));
         OnPropertyChanged(nameof(RecordingDescriptionText));
@@ -1057,6 +1130,8 @@ public partial class ApplicationSettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEnglishSelected));
         foreach (var item in KnownHosts)
             item.NotifyLocalizationChanged();
+        foreach (var item in KnownRdpCertificates)
+            item.NotifyLocalizationChanged();
     }
 
     private async Task RemoveKnownHostAsync(KnownSshHostKeyItemViewModel item)
@@ -1078,6 +1153,26 @@ public partial class ApplicationSettingsViewModel : ObservableObject
         foreach (var host in _hostKeyTrust.GetKnownHosts())
             KnownHosts.Add(new KnownSshHostKeyItemViewModel(host, RemoveKnownHostAsync));
         OnPropertyChanged(nameof(HasKnownHosts));
+    }
+
+    private async Task RemoveKnownRdpCertificateAsync(KnownRdpCertificateItemViewModel item)
+    {
+        if (ConfirmRemoveRdpCertificateAsync == null ||
+            !await ConfirmRemoveRdpCertificateAsync(item.Certificate))
+            return;
+
+        _certificateTrust.RemoveKnownCertificate(
+            item.Certificate.Host,
+            item.Certificate.Port);
+        ReloadKnownRdpCertificates();
+    }
+
+    private void ReloadKnownRdpCertificates()
+    {
+        KnownRdpCertificates.Clear();
+        foreach (var certificate in _certificateTrust.GetKnownCertificates())
+            KnownRdpCertificates.Add(new KnownRdpCertificateItemViewModel(certificate, RemoveKnownRdpCertificateAsync));
+        OnPropertyChanged(nameof(HasKnownRdpCertificates));
     }
 
     private static string NormalizeLanguage(string? language)

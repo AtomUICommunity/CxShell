@@ -31,7 +31,28 @@ typedef void (*cxrdp_pointer_callback)(
     int hot_y,
     const uint8_t* bgra_pixels);
 
-#define CX_RDP_BRIDGE_API_VERSION 15u
+/* A certificate decision is owned by the host: the bridge only asks and obeys. */
+#define CX_RDP_CERTIFICATE_REJECT 0
+#define CX_RDP_CERTIFICATE_ACCEPT 1
+#define CX_RDP_CERTIFICATE_ACCEPT_AND_PIN 2
+
+/* Called from the connection thread while the RDP server certificate is being
+   verified, so it may block while the host asks the user. `fingerprint` is the
+   SHA-256 of the certificate as lowercase hex without separators.
+   `previous_fingerprint` is non-NULL only when the certificate changed during
+   the exchange, and the return value is one of the CX_RDP_CERTIFICATE_* codes.
+   A reject aborts the connection. */
+typedef int (*cxrdp_certificate_callback)(
+    void* user_data,
+    const char* host,
+    int port,
+    const char* common_name,
+    const char* issuer,
+    const char* fingerprint,
+    const char* previous_fingerprint,
+    uint32_t flags);
+
+#define CX_RDP_BRIDGE_API_VERSION 16u
 #define CX_RDP_CAPABILITY_CLIPBOARD 0x00000001u
 #define CX_RDP_CAPABILITY_DRIVE_REDIRECTION 0x00000002u
 #define CX_RDP_CAPABILITY_AUDIO_PLAYBACK 0x00000004u
@@ -70,6 +91,10 @@ typedef void (*cxrdp_pointer_callback)(
 #define CX_RDP_CAPABILITY_CLIPBOARD_LOCK 0x00020000u
 #define CX_RDP_CAPABILITY_MULTI_MONITOR 0x00040000u
 #define CX_RDP_CAPABILITY_GFX_H264 0x00080000u
+/* The bridge verifies the RDP server certificate through the host callback
+   instead of ignoring it: the host decides, and a rejection aborts the
+   connection. Without a registered callback the accept-all behaviour stays. */
+#define CX_RDP_CAPABILITY_CERTIFICATE_VERIFICATION 0x00100000u
 
 typedef struct CxRdpMonitorRect
 {
@@ -104,6 +129,11 @@ CX_RDP_API void cxrdp_set_callbacks(
     cxrdp_status_callback status_callback,
     cxrdp_disconnect_callback disconnect_callback,
     void* user_data);
+
+/* Register the certificate decision callback. Call before cxrdp_connect().
+   Returns 0 on success, negative when the session is unusable.
+   Requires CX_RDP_CAPABILITY_CERTIFICATE_VERIFICATION (API 16). */
+CX_RDP_API int cxrdp_set_certificate_callback(void* handle, cxrdp_certificate_callback callback);
 CX_RDP_API int cxrdp_connect(
     void* handle,
     const char* host,
