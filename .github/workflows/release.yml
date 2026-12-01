@@ -900,28 +900,26 @@ jobs:
           notes="$(cat <<'EOF'
           ## What's Changed
 
-          ### RDP picture quality
+          ### RDP certificate verification
 
-          - Sessions can ask for H.264 / AVC444 (`Session edit > RDP > graphics pipeline`). It is off by default and only applies when the graphics pipeline is enabled, because the codec needs EGFX; a server or a build without the decoder costs the codec, never the connection.
-          - Frames are now copied out of the bridge by dirty rectangle instead of whole surfaces, so large resolutions spend far less time in memory copies. The previously presented rectangle is unioned in on purpose: the host alternates two bitmaps, and skipping that shows stale regions.
+          - RDP servers are no longer trusted blindly. The native bridge asks the host before the handshake continues, and a rejected fingerprint aborts the connection instead of being accepted and stored.
+          - The first connection to a host asks once, showing the subject, issuer and SHA-256 fingerprint next to the saved one. The decision is pinned per `host:port` and listed under `Settings > Trusted hosts`, where it can be removed again; a changed certificate is rejected without a prompt, matching SSH.
+          - Sessions carried by an SSH tunnel or a proxy relay pin the real target rather than the loopback endpoint, and one decision is cached per fingerprint, so a TLS + NLA/CredSSP exchange prompts a single time.
 
-          ### RDP clipboard
+          ### RDP window modes
 
-          - Images, files and rich text now cross the clipboard in both directions, on top of plain text. File copies chunk `FileContents` and honour the "lock clipboard data" flag, which is available again in the session editor.
-          - The clipboard client capabilities are sent once the channel reports monitor ready, so the file and huge-file flags are actually advertised to modern Windows servers.
+          - A session can live in its own multi-tab RDP workspace window (`Session edit > RDP > Window Mode > Open Mode > Multi-tab window`), next to the existing main-window tab and standalone window.
+          - All four presentation states now work in every host window: windowed, maximized, taskbar-visible full screen and immersive full screen. Leaving full screen restores the drawn title bar and decorations instead of leaving a frameless window behind.
+          - A standalone window hands its session to the workspace window from its menu or toolbar button, and the floating full-screen bar switches workspace tabs.
 
-          ### RDP display and input
+          ### Numeric keypad
 
-          - The scale factor sent to the server is quantised to 100 / 140 / 180. Windows silently ignores both scale factors for any other value, which is why non-integer display scaling used to look like "the setting did nothing".
-          - Resolution widths are forced even (the display channel rejects odd ones), dynamic resize is debounced, and the monitor layout is pushed right after the display channel reports its capabilities instead of waiting for the window to be dragged.
-          - IME is detached from the RDP window while it has focus, so a local input method no longer swallows remote keystrokes. Switching back to a terminal tab restores it.
-          - A new diagnostic line reports the codec the server actually streams (`RDP GFX surface codec ...`), so "is H.264 really in use" is answerable from the log.
+          - Numpad digits 1-9 send the correct PS/2 set-1 scancodes. They used to be derived from the key enum order, so NumPad1 arrived as the keypad decimal and NumPad5/NumPad6 as F11/F12; the physical grid is now a lookup table with 14 regression tests.
+          - NumLock, CapsLock and ScrollLock are re-asserted to the remote after each toggle, at connect and on focus, so the remote LED state cannot drift away from the local one.
 
-          ### Tray, portable data and single instance
+          ### Faster start-up
 
-          - Closing the main window now hides it to the notification area and keeps sessions running. The first time this happens a balloon explains it, and the behaviour can be turned off under `Settings > Application > Window`.
-          - A portable build keeps everything next to the executable: create a `data` folder containing an empty `.portable` file and the database, logs and lock file stay inside it. The marker is required on purpose, so an unrelated folder called `data` cannot swap the profile to an empty one.
-          - Only one instance runs per data directory. Launching the executable again hands the arguments to the running instance and brings its window back instead of opening a second copy; use `--newwin` to force a separate window. If the running instance cannot be reached, a dialog and `Logs/startup.log` explain it instead of the process exiting with no window at all.
+          - Windows builds are ReadyToRun and compressed into a single file: the main window appears in about 2.1 s instead of 4.2 s on the same machine, and the executable goes from 163 MB down to 127 MB.
           EOF
           )"
 
