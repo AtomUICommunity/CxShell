@@ -73,7 +73,12 @@
         <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
         <PackageReference Include="FluentFTP" Version="55.1.0" />
         <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-        <PackageReference Include="ReactiveUI.Avalonia" Version="12.1.9" />
+        <!-- AtomUI.Desktop.Controls 6.3.x is compiled against ReactiveUI.Avalonia 12.0.3
+             (ReactiveUI 23.2.x, namespace ReactiveUI.IViewFor). Pinning a newer adapter
+             pulls ReactiveUI 28, which moved IViewFor to ReactiveUI.Binding and makes
+             crossgen2/NativeAOT fail with "Failed to load type 'ReactiveUI.IViewFor'".
+             Keep this exactly at AtomUI's declared dependency, and bump both together. -->
+        <PackageReference Include="ReactiveUI.Avalonia" Version="12.0.3" />
         <PackageReference Include="SSH.NET" Version="2026.0.1" />
         <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
         <PackageReference Include="SshNet.Agent" Version="2026.0.0" />

@@ -137,6 +137,8 @@ jobs:
             /p:FileVersion=$assemblyVersion `
             /p:InformationalVersion=$version `
             /p:PublishSingleFile=true `
+            /p:EnableCompressionInSingleFile=true `
+            /p:PublishReadyToRun=true `
             /p:IncludeNativeLibrariesForSelfExtract=true `
             /p:DebugType=none `
             /p:DebugSymbols=false
