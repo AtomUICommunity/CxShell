@@ -45,14 +45,9 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
         KeepTaskbarFullScreenButton.SetValue(
             AtomUI.Desktop.Controls.ToolTip.TipProperty,
             Services.LocalizationService.Shared.Text("Toolbar.FullScreenKeepTaskbarTip"));
-        DetachedMultiMonitorButton.SetValue(
-            AtomUI.Desktop.Controls.ToolTip.TipProperty,
-            Services.LocalizationService.Shared.Text("Rdp.MultiMonitorTip"));
-        MoveToWorkspaceButton.SetValue(
-            AtomUI.Desktop.Controls.ToolTip.TipProperty,
-            Services.LocalizationService.Shared.Text("Rdp.MoveToWorkspace"));
         Closed += OnClosed;
         FullScreenConnectionBar.ToggleFullScreenRequested += ToggleWindowFullScreen;
+        FullScreenConnectionBar.KeepTaskbarToggleRequested += ToggleKeepTaskbarPresentation;
         FullScreenConnectionBar.MultiMonitorRequested += anchor =>
             DetachedRdpView.ToggleMultiMonitorPopup(anchor, PlacementMode.Bottom, FullScreenConnectionBar.SetExternalPopupOpen);
         PropertyChanged += OnWindowPropertyChanged;
@@ -213,12 +208,10 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
             return;
         }
 
-        if (state == WindowState.Maximized && !_keepTaskbarFullScreen.IsActive)
-        {
-            _keepTaskbarFullScreen.Enter();
-            UpdateConnectionBarState();
-            return;
-        }
+        // Plain maximize keeps the drawn title bar: it is an ordinary window
+        // state, not one of the two full screen presentations. The
+        // taskbar-visible full screen is entered from its own button only, so
+        // the caption button never leaves the window without a title bar.
 
         // Another full screen path (the caption button, F11, or a window manager
         // shortcut) took over, so hand the title bar back instead of leaving the
@@ -238,7 +231,7 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
             _keepTaskbarFullScreen.RestoreTitleBar();
         }
 
-        if (state != WindowState.FullScreen)
+        if (state != WindowState.FullScreen && !_keepTaskbarFullScreen.IsActive)
             _windowStateBeforeFullScreen = state;
 
         UpdateConnectionBarState();
@@ -278,6 +271,7 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
     {
         FullScreenConnectionBar.IsFullScreenActive =
             WindowState == WindowState.FullScreen || _keepTaskbarFullScreen.IsActive;
+        FullScreenConnectionBar.IsKeepTaskbarActive = _keepTaskbarFullScreen.IsActive;
         // The native bridge has to be new enough to carry the monitor-layout API,
         // otherwise the button would open a popup that can never take effect.
         // A layout can only be published while the session is live, so the
@@ -332,36 +326,6 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
         SessionTreeViewModel.PersistSharedSettings();
     }
 
-    /// <summary>
-    /// Opens the monitor popup from the title bar context menu. The menu item is
-    /// gone by the time the popup is placed, so the panel itself is the anchor.
-    /// </summary>
-    private void OnDetachedMultiMonitorMenuClick(object? sender, RoutedEventArgs e)
-    {
-        DetachedRdpView.ToggleMultiMonitorPopup(TitleBarAddOnPanel, PlacementMode.Bottom);
-    }
-
-    private void OnDetachedMultiMonitorClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control anchor)
-            DetachedRdpView.ToggleMultiMonitorPopup(anchor, PlacementMode.Bottom);
-    }
-
-    private void OnMoveToWorkspaceClick(object? sender, RoutedEventArgs e)
-    {
-        if (_disposed || _tab is not { IsRdpSession: true } tab)
-            return;
-
-        DetachedRdpView.ResetToSingleMonitor();
-        _reattach = null;
-        _closeTab = null;
-        _tab = null;
-        DataContext = null;
-        _disposed = true;
-        RdpWorkspaceWindow.OpenTab(tab);
-        Close();
-    }
-
     private void OnKeepTaskbarFullScreenClick(object? sender, RoutedEventArgs e)
     {
         if (_keepTaskbarFullScreen.IsActive)
@@ -408,6 +372,40 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
             return;
         }
 
+        EnterImmersiveFullScreen();
+    }
+
+    /// <summary>
+    /// Switches between the two full screen presentations from the floating
+    /// connection bar. Full screen hides the title bar that carries the same
+    /// glyph, so the bar is the only place the mode is reachable there; treat
+    /// the click as a mode switch and never drop out of full screen.
+    /// </summary>
+    private void ToggleKeepTaskbarPresentation()
+    {
+        if (_keepTaskbarFullScreen.IsActive)
+        {
+            EnterImmersiveFullScreen();
+            return;
+        }
+
+        // Enter() remembers the current window state on its own, which is wrong
+        // here: in the immersive mode the window is already full screen, so the
+        // state saved before the trip started is the one worth keeping.
+        var restore = WindowState == WindowState.FullScreen
+            ? _windowStateBeforeFullScreen
+            : (WindowState?)null;
+
+        _keepTaskbarFullScreen.Enter(restore);
+        UpdateConnectionBarState();
+    }
+
+    private void EnterImmersiveFullScreen()
+    {
+        // Drop the taskbar-visible mode first, without restoring its window
+        // state: the window is going straight into the immersive presentation.
+        _keepTaskbarFullScreen.Abandon();
+
         // WindowState.FullScreen removes only the native frame; AtomUI draws its
         // title bar inside the client area (and FullScreenTitleBarMode="Hidden"
         // in XAML keeps AtomUI's built-in full-screen title bar disabled). Drop
@@ -417,6 +415,7 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
         WindowState = WindowState.FullScreen;
         // Re-assert after the state change in case the platform restores window decorations.
         _keepTaskbarFullScreen.HideDecorations();
+        UpdateConnectionBarState();
     }
 
     private void ExitFullScreen()

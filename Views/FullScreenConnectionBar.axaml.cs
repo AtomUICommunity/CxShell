@@ -91,6 +91,7 @@ public partial class FullScreenConnectionBar : UserControl
     public event Action<RdpWorkspaceTabItem>? TabCloseRequested;
     public event Action<Control>? MultiMonitorRequested;
     public event Action? TaskbarModeToggleRequested;
+    public event Action? KeepTaskbarToggleRequested;
     public event Action? ToggleFullScreenRequested;
     public event Action? InteractionCompleted;
 #pragma warning disable CS0067
@@ -165,16 +166,78 @@ public partial class FullScreenConnectionBar : UserControl
         set => TaskbarModeButton.Content = value;
     }
 
+    /// <summary>
+    /// Shows the taskbar-visible full screen button at the left end of the bar.
+    /// Only hosts that own that presentation turn it on; the mode hides the
+    /// title bar that otherwise carries the same glyph.
+    /// </summary>
+    public bool ShowKeepTaskbarButton
+    {
+        get => KeepTaskbarButton.IsVisible;
+        set => KeepTaskbarButton.IsVisible = value;
+    }
+
+    private bool _isKeepTaskbarActive;
+
+    /// <summary>
+    /// True while the window keeps the desktop taskbar. The glyph picks up the
+    /// accent colour in that case, matching the multi-monitor button, so the bar
+    /// shows which of the two full screen presentations is in force.
+    /// </summary>
+    public bool IsKeepTaskbarActive
+    {
+        get => _isKeepTaskbarActive;
+        set
+        {
+            if (_isKeepTaskbarActive == value)
+                return;
+
+            _isKeepTaskbarActive = value;
+            ApplyKeepTaskbarVisual();
+            ApplyLocalizedText();
+        }
+    }
+
     public bool ShowMinimizeButton
     {
         get => MinimizeButton.IsVisible;
         set => MinimizeButton.IsVisible = value;
     }
 
+    private bool _showFullScreenButton;
+
     public bool ShowFullScreenButton
     {
-        get => FullScreenButton.IsVisible;
-        set => FullScreenButton.IsVisible = value;
+        get => _showFullScreenButton;
+        set
+        {
+            _showFullScreenButton = value;
+            UpdateFullScreenVisual();
+        }
+    }
+
+    /// <summary>
+    /// Picks which half of the full screen toggle is on screen. The bar only
+    /// lives while full screen is active, so in practice this shows the inward
+    /// arrows - the same glyph the caption button uses to leave.
+    /// </summary>
+    private void UpdateFullScreenVisual()
+    {
+        FullScreenButton.IsVisible = _showFullScreenButton && !IsFullScreenActive;
+        ExitFullScreenButton.IsVisible = _showFullScreenButton && IsFullScreenActive;
+    }
+
+    /// <summary>
+    /// The restore button leaves full screen (or the taskbar-visible mode). A
+    /// bar that also shows the full screen toggle does not need it: the toggle
+    /// goes both ways, and two neighbouring buttons that both leave full screen
+    /// read as a mistake. Bars without the toggle (main window, monitor window)
+    /// keep it, since it is their only way out.
+    /// </summary>
+    public bool ShowRestoreButton
+    {
+        get => RestoreButton.IsVisible;
+        set => RestoreButton.IsVisible = value;
     }
 
     public string? RestoreToolTip
@@ -184,7 +247,11 @@ public partial class FullScreenConnectionBar : UserControl
 
     public string? FullScreenToolTip
     {
-        set => AtomToolTip.SetTip(FullScreenButton, value);
+        set
+        {
+            AtomToolTip.SetTip(FullScreenButton, value);
+            AtomToolTip.SetTip(ExitFullScreenButton, value);
+        }
     }
 
     public string? CloseToolTip
@@ -241,6 +308,23 @@ public partial class FullScreenConnectionBar : UserControl
         MultiMonitorButton.ClearValue(TemplatedControl.ForegroundProperty);
     }
 
+    /// <summary>
+    /// Accents the taskbar-visible glyph while that presentation is active. The
+    /// outline and the taskbar strip both bind to the button foreground, so
+    /// setting it here recolours the whole glyph.
+    /// </summary>
+    private void ApplyKeepTaskbarVisual()
+    {
+        if (_isKeepTaskbarActive)
+        {
+            KeepTaskbarButton.Foreground = new SolidColorBrush(
+                ThemeTokenColorHelper.GetColor(SharedTokenKind.ColorPrimary, Color.Parse("#1677FF")));
+            return;
+        }
+
+        KeepTaskbarButton.ClearValue(TemplatedControl.ForegroundProperty);
+    }
+
     private void OnTabItemPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is Control { DataContext: RdpWorkspaceTabItem item })
@@ -268,6 +352,12 @@ public partial class FullScreenConnectionBar : UserControl
     private void OnTaskbarModeClick(object? sender, RoutedEventArgs e)
     {
         TaskbarModeToggleRequested?.Invoke();
+        InteractionCompleted?.Invoke();
+    }
+
+    private void OnKeepTaskbarClick(object? sender, RoutedEventArgs e)
+    {
+        KeepTaskbarToggleRequested?.Invoke();
         InteractionCompleted?.Invoke();
     }
 
@@ -355,6 +445,8 @@ public partial class FullScreenConnectionBar : UserControl
 
         if (change.Property == IsFullScreenActiveProperty)
         {
+            UpdateFullScreenVisual();
+
             if (IsFullScreenActive)
             {
                 // Entering full screen shows the bar once so the controls are
@@ -589,9 +681,15 @@ public partial class FullScreenConnectionBar : UserControl
         AtomToolTip.SetTip(PinnedButton, pinTip);
         AtomToolTip.SetTip(MultiMonitorButton, Text("Rdp.MultiMonitorTip"));
         MultiMonitorButton.Content = Text("Rdp.MultiMonitor");
+        // The tip names what the click does next, which is the opposite of the
+        // presentation currently in force.
+        AtomToolTip.SetTip(
+            KeepTaskbarButton,
+            Text(IsKeepTaskbarActive ? "FullScreenBar.Immersive" : "FullScreenBar.KeepTaskbar"));
         AtomToolTip.SetTip(MinimizeButton, Text("FullScreenBar.Minimize"));
         AtomToolTip.SetTip(RestoreButton, Text("FullScreenBar.Restore"));
         AtomToolTip.SetTip(FullScreenButton, Text("FullScreenBar.ToggleFullScreen"));
+        AtomToolTip.SetTip(ExitFullScreenButton, Text("FullScreenBar.ExitFullScreen"));
         AtomToolTip.SetTip(CloseButton, Text("FullScreenBar.Close"));
     }
 

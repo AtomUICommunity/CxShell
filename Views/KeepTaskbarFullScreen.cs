@@ -54,14 +54,21 @@ internal sealed class KeepTaskbarFullScreen
     /// <summary>True while the drawn title bar is hidden by this helper.</summary>
     public bool IsTitleBarHidden => _titleBarHidden;
 
-    public bool Enter()
+    /// <summary>
+    /// Enters the taskbar-visible mode. <paramref name="restoreState"/> overrides
+    /// the state remembered for <see cref="Leave"/>, used when the window is
+    /// already in the immersive mode: leaving has to go back to the state the
+    /// window had before any full screen started, not to the plain window state
+    /// that entering full screen implies.
+    /// </summary>
+    public bool Enter(WindowState? restoreState = null)
     {
         if (_isActive)
         {
             return false;
         }
 
-        var currentState = _window.WindowState;
+        var currentState = restoreState ?? _window.WindowState;
         _windowStateBefore = currentState == WindowState.FullScreen
             ? WindowState.Normal
             : currentState;

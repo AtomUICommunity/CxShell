@@ -29,32 +29,67 @@
             BoxShadow="0 6 18 0 #40000000">
         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
               VerticalAlignment="Stretch">
-            <!-- Two pin buttons, only one visible: an outline pushpin while the
-                 bar auto-hides, a filled pushpin while it is pinned. Shape
-                 change reads far better than the old opacity change. -->
-            <Panel Grid.Column="0"
-                   Width="28"
-                   Height="26"
-                   VerticalAlignment="Center">
-                <atom:Button x:Name="PinButton"
-                             Width="28"
-                             Height="26"
-                             Padding="0"
-                             ButtonType="Text"
-                             Focusable="False"
-                             Icon="{antdicons:AntDesignIconProvider Kind=PushpinOutlined}"
-                             Click="OnPinClick"/>
-
-                <atom:Button x:Name="PinnedButton"
-                             Width="28"
-                             Height="26"
-                             Padding="0"
+            <StackPanel Grid.Column="0"
+                        Orientation="Horizontal"
+                        Spacing="2"
+                        VerticalAlignment="Center">
+                <!-- Same glyph as the title bar's taskbar-visible full screen
+                     button: a screen outline whose bottom edge is filled like a
+                     taskbar. Full screen hides that title bar, so this button is
+                     the only way to switch between the two presentations; hosts
+                     without that mode leave it off. -->
+                <atom:Button x:Name="KeepTaskbarButton"
                              IsVisible="False"
+                             Width="28"
+                             Height="26"
+                             Padding="0"
                              ButtonType="Text"
                              Focusable="False"
-                             Icon="{antdicons:AntDesignIconProvider Kind=PushpinFilled}"
-                             Click="OnPinClick"/>
-            </Panel>
+                             VerticalAlignment="Center"
+                             Click="OnKeepTaskbarClick">
+                    <Panel Width="16"
+                           Height="16"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center">
+                        <Border Margin="0.5,1.5,0.5,1.5"
+                                BorderThickness="1.2"
+                                CornerRadius="2"
+                                BorderBrush="{Binding $parent[atom:Button].Foreground}"/>
+                        <Rectangle Height="2.6"
+                                   Margin="3,0,3,3.2"
+                                   VerticalAlignment="Bottom"
+                                   RadiusX="0.7"
+                                   RadiusY="0.7"
+                                   Fill="{Binding $parent[atom:Button].Foreground}"/>
+                    </Panel>
+                </atom:Button>
+
+                <!-- Two pin buttons, only one visible: an outline pushpin while the
+                     bar auto-hides, a filled pushpin while it is pinned. Shape
+                     change reads far better than the old opacity change. -->
+                <Panel Width="28"
+                       Height="26"
+                       VerticalAlignment="Center">
+                    <atom:Button x:Name="PinButton"
+                                 Width="28"
+                                 Height="26"
+                                 Padding="0"
+                                 ButtonType="Text"
+                                 Focusable="False"
+                                 Icon="{antdicons:AntDesignIconProvider Kind=PushpinOutlined}"
+                                 Click="OnPinClick"/>
+
+                    <atom:Button x:Name="PinnedButton"
+                                 Width="28"
+                                 Height="26"
+                                 Padding="0"
+                                 IsVisible="False"
+                                 ButtonType="Text"
+                                 Focusable="False"
+                                 Icon="{antdicons:AntDesignIconProvider Kind=PushpinFilled}"
+                                 Click="OnPinClick"/>
+                </Panel>
+            </StackPanel>
 
             <Panel x:Name="SignalPanel"
                    Grid.Column="1"
@@ -187,12 +222,12 @@
                          Icon="{antdicons:AntDesignIconProvider Kind=MinusOutlined}"
                          Click="OnMinimizeClick"/>
 
-            <!-- Leaving full screen is the only full-screen action the bar
-                 offers: four arrows pointing inward, the mirror of the glyph
-                 the caption button uses to enter. There is deliberately no
-                 matching "enter full screen" button here - the caption button
-                 already carries that, and two identical-looking arrows next to
-                 the close button only made the bar ambiguous. -->
+            <!-- Leaving full screen: four arrows pointing inward. Do not use
+                 SwitcherOutlined here: in the Ant Design set that glyph is two
+                 overlapping windows, which reads as "switch window", not as
+                 "shrink back". Hosts that also show FullScreenButton hide this
+                 one (ShowRestoreButton), because their toggle already covers
+                 both directions. -->
             <atom:Button x:Name="RestoreButton"
                          Grid.Column="7"
                          Width="28"
@@ -201,20 +236,39 @@
                          ButtonType="Text"
                          Focusable="False"
                          VerticalAlignment="Center"
-                         Icon="{antdicons:AntDesignIconProvider Kind=SwitcherOutlined}"
+                         Icon="{antdicons:AntDesignIconProvider Kind=FullscreenExitOutlined}"
                          Click="OnRestoreClick"/>
 
-            <atom:Button x:Name="FullScreenButton"
-                         Grid.Column="8"
-                         IsVisible="False"
-                         Width="28"
-                         Height="26"
-                         Padding="0"
-                         ButtonType="Text"
-                         Focusable="False"
-                         VerticalAlignment="Center"
-                         Icon="{antdicons:AntDesignIconProvider Kind=FullscreenOutlined}"
-                         Click="OnFullScreenClick"/>
+            <!-- Full screen toggle: two glyphs, only one visible. Pointing
+                 outward to enter, pointing inward (FullscreenExitOutlined) to
+                 exit; SwitcherOutlined is a two-window glyph in this icon set,
+                 not a full screen exit marker. -->
+            <Panel Grid.Column="8"
+                   Width="28"
+                   Height="26"
+                   VerticalAlignment="Center">
+                <atom:Button x:Name="FullScreenButton"
+                             IsVisible="False"
+                             Width="28"
+                             Height="26"
+                             Padding="0"
+                             ButtonType="Text"
+                             Focusable="False"
+                             VerticalAlignment="Center"
+                             Icon="{antdicons:AntDesignIconProvider Kind=FullscreenOutlined}"
+                             Click="OnFullScreenClick"/>
+
+                <atom:Button x:Name="ExitFullScreenButton"
+                             IsVisible="False"
+                             Width="28"
+                             Height="26"
+                             Padding="0"
+                             ButtonType="Text"
+                             Focusable="False"
+                             VerticalAlignment="Center"
+                             Icon="{antdicons:AntDesignIconProvider Kind=FullscreenExitOutlined}"
+                             Click="OnFullScreenClick"/>
+            </Panel>
 
             <atom:Button x:Name="CloseButton"
                          Grid.Column="9"

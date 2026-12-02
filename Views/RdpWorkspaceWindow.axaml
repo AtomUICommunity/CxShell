@@ -138,6 +138,7 @@
                                        ShowTabSwitcher="True"
                                        ShowMultiMonitorButton="False"
                                        ShowFullScreenButton="True"
+                                       ShowRestoreButton="False"
                                        IsQualityVisible="False"
                                        ZIndex="100"/>
     </Grid>

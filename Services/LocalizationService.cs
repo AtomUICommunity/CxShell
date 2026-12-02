@@ -181,6 +181,9 @@ public sealed class LocalizationService : INotifyPropertyChanged
         ["FullScreenBar.Minimize"] = "Minimize",
         ["FullScreenBar.Restore"] = "Restore window",
         ["FullScreenBar.ToggleFullScreen"] = "Toggle full screen (F11)",
+        ["FullScreenBar.ExitFullScreen"] = "Leave full screen (F11)",
+        ["FullScreenBar.KeepTaskbar"] = "Full screen but keep the desktop taskbar visible",
+        ["FullScreenBar.Immersive"] = "Switch back to immersive full screen",
         ["FullScreenBar.Close"] = "Close this session",
         ["FullScreenBar.Quality"] = "Link quality",
         ["FullScreenBar.QualityGood"] = "Good",
@@ -543,6 +546,9 @@ public sealed class LocalizationService : INotifyPropertyChanged
         ["FullScreenBar.Minimize"] = "最小化",
         ["FullScreenBar.Restore"] = "还原窗口",
         ["FullScreenBar.ToggleFullScreen"] = "切换全屏 (F11)",
+        ["FullScreenBar.ExitFullScreen"] = "退出全屏 (F11)",
+        ["FullScreenBar.KeepTaskbar"] = "全屏但保留本地任务栏",
+        ["FullScreenBar.Immersive"] = "切回真全屏（覆盖任务栏）",
         ["FullScreenBar.Close"] = "关闭当前会话",
         ["FullScreenBar.Quality"] = "网络质量",
         ["FullScreenBar.QualityGood"] = "良好",
@@ -2255,7 +2261,6 @@ public sealed class LocalizationService : INotifyPropertyChanged
         english["SessionEdit.RdpEnableClipboardLockHint"] = "Lock clipboard file snapshots during large file transfers so copying other content does not abort transfers.";
         english["Rdp.MultiMonitor"] = "Multi-Monitor";
         english["Rdp.MultiMonitorTip"] = "Multi-monitor / Virtual screen settings";
-        english["Rdp.MoveToWorkspace"] = "Move to multi-tab RDP window (single monitor)";
         english["Rdp.OpenInWorkspace"] = "Open in multi-tab RDP window";
         english["Rdp.OpenInDetachedWindow"] = "Open in standalone window (multi-monitor)";
         english["Rdp.MultiMonitorPrompt"] = "Monitors to use (switches live)";
@@ -2548,7 +2553,6 @@ public sealed class LocalizationService : INotifyPropertyChanged
         chinese["SessionEdit.RdpEnableClipboardLockHint"] = "通过剪贴板传输大文件时锁定快照，防止中途复制其他内容导致传输中断。";
         chinese["Rdp.MultiMonitor"] = "多显示器";
         chinese["Rdp.MultiMonitorTip"] = "多显示器 / 虚拟屏幕设置";
-        chinese["Rdp.MoveToWorkspace"] = "移入多标签 RDP 窗口（自动收敛为单屏）";
         chinese["Rdp.OpenInWorkspace"] = "在独立多标签窗口打开";
         chinese["Rdp.OpenInDetachedWindow"] = "在独立窗体打开（支持多屏）";
         chinese["Rdp.MultiMonitorPrompt"] = "选择要启用的显示器（实时热切换）";

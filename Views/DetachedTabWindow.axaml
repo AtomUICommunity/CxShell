@@ -20,43 +20,15 @@
              Background="{atom:SharedTokenResource ColorBgLayout}">
     <!-- Sits immediately left of the AtomUI caption buttons. The icon is a
          screen outline whose bottom edge is filled like a taskbar, which is the
-         difference between this mode and the immersive full screen button. -->
+         difference between this mode and the immersive full screen button: this
+         one keeps the desktop taskbar reachable. Both are offered, because the
+         taskbar mode has no other entry point in a detached window.
+         The bar carries no session actions of its own: multi-monitor setup lives
+         on the floating connection bar, and moving a session back into the
+         workspace is done by dragging the window onto the main tab strip. -->
     <atom:Window.RightAddOn>
         <StackPanel x:Name="TitleBarAddOnPanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-            <StackPanel.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="{Binding [Rdp.MultiMonitorTip], Source={x:Static services:LocalizationService.Shared}}"
-                              IsVisible="{Binding IsRdpSession}"
-                              Click="OnDetachedMultiMonitorMenuClick"/>
-                    <MenuItem Header="{Binding [Rdp.MoveToWorkspace], Source={x:Static services:LocalizationService.Shared}}"
-                              IsVisible="{Binding IsRdpSession}"
-                              Click="OnMoveToWorkspaceClick"/>
-                </ContextMenu>
-            </StackPanel.ContextMenu>
-            <atom:Button x:Name="DetachedMultiMonitorButton"
-                         IsVisible="{Binding IsRdpSession}"
-                         Width="32"
-                         Height="28"
-                         Padding="0"
-                         ButtonType="Text"
-                         Focusable="False"
-                         VerticalAlignment="Center"
-                         Icon="{antdicons:AntDesignIconProvider Kind=DesktopOutlined}"
-                         atom:ToolTip.Placement="Bottom"
-                         Click="OnDetachedMultiMonitorClick"/>
-            <atom:Button x:Name="MoveToWorkspaceButton"
-                         IsVisible="{Binding IsRdpSession}"
-                         Width="32"
-                         Height="28"
-                         Padding="0"
-                         ButtonType="Text"
-                         Focusable="False"
-                         VerticalAlignment="Center"
-                         Icon="{antdicons:AntDesignIconProvider Kind=ImportOutlined}"
-                         atom:ToolTip.Placement="Bottom"
-                         Click="OnMoveToWorkspaceClick"/>
             <atom:Button x:Name="KeepTaskbarFullScreenButton"
-                         IsVisible="False"
                          Width="32"
                          Height="28"
                          Padding="0"
@@ -98,6 +70,8 @@
         <views:FullScreenConnectionBar x:Name="FullScreenConnectionBar"
                                        ZIndex="250"
                                        ShowFullScreenButton="True"
+                                       ShowRestoreButton="False"
+                                       ShowKeepTaskbarButton="True"
                                        Endpoint="{Binding Session.Host}"
                                        QualityLevel="{Binding Rdp.LinkQualityLevel}"
                                        IsQualityVisible="{Binding IsRdpSession}"/>
