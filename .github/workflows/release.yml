@@ -900,26 +900,16 @@ jobs:
           notes="$(cat <<'EOF'
           ## What's Changed
 
-          ### RDP certificate verification
+          ### Two full screen modes, one button each
 
-          - RDP servers are no longer trusted blindly. The native bridge asks the host before the handshake continues, and a rejected fingerprint aborts the connection instead of being accepted and stored.
-          - The first connection to a host asks once, showing the subject, issuer and SHA-256 fingerprint next to the saved one. The decision is pinned per `host:port` and listed under `Settings > Trusted hosts`, where it can be removed again; a changed certificate is rejected without a prompt, matching SSH.
-          - Sessions carried by an SSH tunnel or a proxy relay pin the real target rather than the loopback endpoint, and one decision is cached per fingerprint, so a TLS + NLA/CredSSP exchange prompts a single time.
+          - A standalone session window now reaches the taskbar-visible full screen mode straight from its title bar. The glyph is a screen outline whose bottom edge is filled like a taskbar: entering it maximizes the window and drops the drawn title bar while the desktop taskbar stays reachable, and the same button on the floating full-screen bar switches back to immersive full screen.
+          - Maximizing a standalone window is a plain maximize again. It used to be treated as the taskbar-visible mode and hid the title bar, so maximized and full screen looked identical.
+          - The floating full-screen toggle now shows four arrows pointing inward while a session is full screen and outward otherwise, and its tooltip follows the direction. The old glyph was a two-window shape that read as "switch window".
 
-          ### RDP window modes
+          ### Tidier standalone window chrome
 
-          - A session can live in its own multi-tab RDP workspace window (`Session edit > RDP > Window Mode > Open Mode > Multi-tab window`), next to the existing main-window tab and standalone window.
-          - All four presentation states now work in every host window: windowed, maximized, taskbar-visible full screen and immersive full screen. Leaving full screen restores the drawn title bar and decorations instead of leaving a frameless window behind.
-          - A standalone window hands its session to the workspace window from its menu or toolbar button, and the floating full-screen bar switches workspace tabs.
-
-          ### Numeric keypad
-
-          - Numpad digits 1-9 send the correct PS/2 set-1 scancodes. They used to be derived from the key enum order, so NumPad1 arrived as the keypad decimal and NumPad5/NumPad6 as F11/F12; the physical grid is now a lookup table with 14 regression tests.
-          - NumLock, CapsLock and ScrollLock are re-asserted to the remote after each toggle, at connect and on focus, so the remote LED state cannot drift away from the local one.
-
-          ### Faster start-up
-
-          - Windows builds are ReadyToRun and compressed into a single file: the main window appears in about 2.1 s instead of 4.2 s on the same machine, and the executable goes from 163 MB down to 127 MB.
+          - The multi-monitor button and the "move back to workspace" button are gone from the standalone window title bar, along with the right-click menu they hung off. Multi-monitor setup stays on the floating connection bar, and a session returns to the workspace by dragging the window onto the main tab strip.
+          - Hosts that already carry their own full-screen toggle no longer show the extra restore button on the floating bar, so leaving full screen has exactly one control.
           EOF
           )"
 
