@@ -36,7 +36,6 @@ public partial class App : Application
     public static void ConfigureAtomUI(IAtomUIBuilder builder)
     {
         var initialTheme = LoadInitialThemeSelection();
-        builder.UseAlibabaSansFont();
         builder.UseDesktopControls();
         builder.UseDesktopColorPicker();
         builder.UseDesktopDataGrid();

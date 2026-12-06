@@ -1,6 +1,7 @@
 using System;
 using Avalonia;
 using AtomUI;
+using AtomUI.Fonts.AlibabaSans;
 using CxShell.Services;
 using ReactiveUI.Avalonia;
 using Velopack;
@@ -37,6 +38,9 @@ internal class Program
             })
             .WithAtomUIDefaultOptions()
             .UseAtomUI(App.ConfigureAtomUI)
+            // AtomUI 6.3.2 ships the Alibaba fonts as their own package, so the
+            // family is registered on the AppBuilder instead of the AtomUI builder.
+            .WithFontAlibabaSans()
             .LogToTrace();
     }
 }
