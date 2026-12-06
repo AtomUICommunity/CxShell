@@ -7,10 +7,9 @@
              x:DataType="vm:SessionTreeViewModel"
              Background="{atom:SharedTokenResource ColorBgLayout}">
     <Grid>
-        <Grid Width="760"
-              HorizontalAlignment="Center"
+        <Grid HorizontalAlignment="Stretch"
               VerticalAlignment="Stretch"
-              Margin="0,20,0,16"
+              Margin="24,20,24,16"
               RowDefinitions="Auto,12,*">
             <Grid Grid.Row="0"
                   ColumnDefinitions="Auto,*">
@@ -63,9 +62,9 @@
                                CanUserResizeColumns="True"
                                CanUserSortColumns="True">
                     <atom:DataGrid.Columns>
-                        <atom:DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="170"/>
-                        <atom:DataGridTextColumn Header="主机" Binding="{Binding Host}" Width="215"/>
-                        <atom:DataGridTextColumn Header="用户名" Binding="{Binding Username}" Width="140"/>
+                        <atom:DataGridTextColumn Header="名称" Binding="{Binding Name}" Width="170" MinWidth="140"/>
+                        <atom:DataGridTextColumn Header="主机" Binding="{Binding Host}" Width="1.5*" MinWidth="180"/>
+                        <atom:DataGridTextColumn Header="用户名" Binding="{Binding Username}" Width="*" MinWidth="130"/>
                         <atom:DataGridTextColumn Header="协议" Binding="{Binding Protocol}" Width="92"/>
                         <atom:DataGridTextColumn Header="端口" Binding="{Binding Port}" Width="92"/>
                     </atom:DataGrid.Columns>
