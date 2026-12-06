@@ -900,16 +900,22 @@ jobs:
           notes="$(cat <<'EOF'
           ## What's Changed
 
-          ### Two full screen modes, one button each
+          ### The session manager follows the window
 
-          - A standalone session window now reaches the taskbar-visible full screen mode straight from its title bar. The glyph is a screen outline whose bottom edge is filled like a taskbar: entering it maximizes the window and drops the drawn title bar while the desktop taskbar stays reachable, and the same button on the floating full-screen bar switches back to immersive full screen.
-          - Maximizing a standalone window is a plain maximize again. It used to be treated as the taskbar-visible mode and hid the title bar, so maximized and full screen looked identical.
-          - The floating full-screen toggle now shows four arrows pointing inward while a session is full screen and outward otherwise, and its tooltip follows the direction. The old glyph was a two-window shape that read as "switch window".
+          - The session list no longer sits in a fixed 760-pixel column. The toolbar, table and footer stretch with the window, and the host and user name columns take the extra width (1.5 : 1) instead of leaving a blank strip on the right.
 
-          ### Tidier standalone window chrome
+          ### A clear answer when an RDP certificate changes
 
-          - The multi-monitor button and the "move back to workspace" button are gone from the standalone window title bar, along with the right-click menu they hung off. Multi-monitor setup stays on the floating connection bar, and a session returns to the workspace by dragging the window onto the main tab strip.
-          - Hosts that already carry their own full-screen toggle no longer show the extra restore button on the floating bar, so leaving full screen has exactly one control.
+          - When the "block changed RDP certificates" option stops a connection, the session now says so: the status bar turns red with a matching message, the desktop shows an explanation instead of sitting on "connecting", and the progress bar disappears.
+          - That option now starts unchecked, so a server that rotates its certificate connects normally and the new fingerprint is recorded. Turn it back on in the session settings to restore the strict behaviour.
+
+          ### The single instance lock recovers itself
+
+          - If the lock file cannot be written (a stale handle or a file scanner holding it), the app now reclaims the path and falls back to the temp directory instead of refusing to start with "CxShell is already running".
+
+          ### Dependencies
+
+          - AtomUI 6.3.0 → 6.3.2. The interaction effect switch is now `IsInteractionEffectEnabled`, and the Alibaba Sans font ships as its own package (`AtomUI.Fonts.AlibabaSans`).
           EOF
           )"
 
