@@ -69,7 +69,32 @@ public sealed class SingleInstanceChannel : IDisposable
 
         if (lockDirectoryReady)
         {
-            _singletonLock = TryAcquireLock(lockInfo);
+            _singletonLock = TryAcquireLock(lockInfo, out var lockAccessDenied);
+            if (_singletonLock == null && lockAccessDenied)
+            {
+                // A stale handle or a stuck scanner can leave the lock file
+                // itself unwritable even though its directory is fine. Reclaim
+                // the path, and if that still fails fall back to the temp
+                // directory: refusing to start is worse than a second instance.
+                if (TryReclaimLockFile(lockInfo))
+                    _singletonLock = TryAcquireLock(lockInfo, out _);
+
+                if (_singletonLock == null)
+                {
+                    var fallbackPath = Path.Combine(
+                        Path.GetTempPath(),
+                        $"cxshell.{BuildInstanceScope(effectiveStorageDir)}.lock");
+                    if (TryPrepareLockDirectory(fallbackPath))
+                    {
+                        StartupReporter.Log(
+                            $"Single instance lock file '{lockInfo.Path}' is not writable; using '{fallbackPath}'.");
+                        _lockFilePath = fallbackPath;
+                        lockInfo = new LockFileInfo(fallbackPath, false);
+                        _singletonLock = TryAcquireLock(lockInfo, out _);
+                    }
+                }
+            }
+
             IsFirstInstance = _singletonLock != null;
         }
         else
@@ -257,8 +282,9 @@ public sealed class SingleInstanceChannel : IDisposable
         }
     }
 
-    private static FileStream? TryAcquireLock(LockFileInfo lockFile)
+    private static FileStream? TryAcquireLock(LockFileInfo lockFile, out bool accessDenied)
     {
+        accessDenied = false;
         if (OperatingSystem.IsLinux() && lockFile.NeedChangePermissions)
         {
             try
@@ -298,9 +324,46 @@ public sealed class SingleInstanceChannel : IDisposable
                 FileAccess.ReadWrite,
                 FileShare.None);
         }
+        catch (UnauthorizedAccessException)
+        {
+            accessDenied = true;
+            return null;
+        }
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// A lock file whose own permissions went bad cannot be opened for write even
+    /// though the directory allows it; dropping the stale file lets the next
+    /// acquire attempt create a fresh one.
+    /// </summary>
+    private static bool TryReclaimLockFile(LockFileInfo lockFile)
+    {
+        try
+        {
+            if (!File.Exists(lockFile.Path))
+                return true;
+
+            File.Delete(lockFile.Path);
+            return true;
+        }
+        catch
+        {
+            // Deleting can be denied while renaming is not, which is exactly how
+            // the file-system filter drivers behave when they pin a file.
+            try
+            {
+                var stalePath = $"{lockFile.Path}.stale-{DateTime.UtcNow:yyyyMMddHHmmssfff}";
+                File.Move(lockFile.Path, stalePath);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 
