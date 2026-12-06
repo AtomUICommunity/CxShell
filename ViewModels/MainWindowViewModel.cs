@@ -2125,7 +2125,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         if (SelectedTab?.Rdp is { } rdp)
         {
             ConnectionStatusText = rdp.IsConnected ? "RDP connected" : rdp.StatusText;
-            ConnectionStatusColor = new SolidColorBrush(rdp.IsConnected ? Color.Parse("#52C41A") : Colors.Gray);
+            ConnectionStatusColor = new SolidColorBrush(
+                rdp.IsConnected ? Color.Parse("#52C41A")
+                : rdp.IsCertificateBlocked ? Color.Parse("#FF4D4F")
+                : Colors.Gray);
             ConnectedHostInfo = BuildRdpHostInfo(SelectedTab.Session);
             return;
         }
@@ -2610,6 +2613,10 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
 
         var rdp = new RdpViewModel(session, password);
+        // The status bar mirrors Rdp.StatusText, which only changed on selection
+        // before, so a certificate block or a failure during the handshake never
+        // reached it.
+        rdp.PropertyChanged += OnRdpViewModelPropertyChanged;
         var tab = new TerminalTabViewModel(session, rdp);
         RecordAudit(session, ConnectionAuditEventType.ConnectStarted);
 
@@ -2854,6 +2861,17 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (e.PropertyName == nameof(TerminalTabViewModel.IsKeyboardBroadcastEnabled))
             NotifyKeyboardBroadcastStateChanged();
+    }
+
+    private void OnRdpViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // Only the selected tab owns the status bar; tabs moved to their own
+        // window keep updating their own view.
+        if (sender != SelectedTab?.Rdp)
+            return;
+
+        if (e.PropertyName is nameof(RdpViewModel.StatusText) or nameof(RdpViewModel.IsConnected))
+            UpdateStatusBar();
     }
 
     private void RecordAudit(

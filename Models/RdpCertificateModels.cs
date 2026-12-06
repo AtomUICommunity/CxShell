@@ -14,6 +14,20 @@ public enum RdpCertificateDecision
     TrustPermanently
 }
 
+/// <summary>
+/// Why <see cref="Services.RdpCertificateTrustService.IsTrusted"/> refused a
+/// certificate. The bridge turns a blocked change into a status the view can
+/// explain; the handshake itself only ever reports a TLS failure, which reads
+/// like a server problem instead of a local policy decision.
+/// </summary>
+public enum RdpCertificateRejectionReason
+{
+    None,
+    InvalidObservation,
+    ChangedBlockedByPolicy,
+    Declined
+}
+
 public sealed class KnownRdpCertificate
 {
     public string Host { get; set; } = string.Empty;

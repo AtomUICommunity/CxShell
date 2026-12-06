@@ -78,6 +78,20 @@ public sealed class RdpFramebufferEventArgs : EventArgs
     }
 }
 
+public sealed class RdpCertificateBlockedEventArgs : EventArgs
+{
+    public RdpCertificateBlockedEventArgs(RdpCertificateObservation observation, string? previousFingerprint)
+    {
+        Observation = observation;
+        PreviousFingerprint = previousFingerprint;
+    }
+
+    public RdpCertificateObservation Observation { get; }
+
+    /// <summary>Fingerprint the trust store pinned earlier, when there is one.</summary>
+    public string? PreviousFingerprint { get; }
+}
+
 public sealed class RdpBridgeClient : IDisposable
 {
     private const string LibraryName = "CxRdpBridge";
@@ -197,6 +211,7 @@ public sealed class RdpBridgeClient : IDisposable
     public event Action<uint, byte[]>? ClipboardImageReceived;
     public event Action<string[]>? ClipboardFilesReceived;
     public event Action<int, int, int, int, int, byte[]?>? PointerShapeChanged;
+    public event Action<RdpCertificateBlockedEventArgs>? CertificateBlocked;
 
     public static string DebugLogPath => Path.Combine(GetDebugLogDirectory(), "rdp-debug.log");
 
@@ -1558,10 +1573,29 @@ public sealed class RdpBridgeClient : IDisposable
                 ReadUtf8(issuer),
                 ReadUtf8(fingerprint));
 
-            DebugLog($"certificate verify host={SanitizeLogValue(effectiveHost)} port={effectivePort} cn={SanitizeLogValue(observation.CommonName)} sha256={observation.Fingerprint} previous={ReadUtf8(previousFingerprint)} flags=0x{flags:X}");
+            var previous = ReadUtf8(previousFingerprint);
+            DebugLog($"certificate verify host={SanitizeLogValue(effectiveHost)} port={effectivePort} cn={SanitizeLogValue(observation.CommonName)} sha256={observation.Fingerprint} previous={previous} flags=0x{flags:X}");
 
-            var trusted = _certificateTrust.IsTrusted(observation);
-            DebugLog($"certificate decision host={SanitizeLogValue(effectiveHost)} trusted={trusted}");
+            var trusted = _certificateTrust.IsTrusted(
+                observation,
+                automaticallyTrustUnknown: false,
+                out var rejectionReason);
+            DebugLog($"certificate decision host={SanitizeLogValue(effectiveHost)} trusted={trusted} reason={rejectionReason}");
+
+            if (rejectionReason == RdpCertificateRejectionReason.ChangedBlockedByPolicy)
+            {
+                // FreeRDP only reports a TLS failure once the reject aborts the
+                // handshake, so surface the real cause while we still know it.
+                try
+                {
+                    CertificateBlocked?.Invoke(new RdpCertificateBlockedEventArgs(observation, previous));
+                }
+                catch (Exception ex)
+                {
+                    DebugLog($"certificate blocked handler failed: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+
             return trusted ? CertificateDecisionAccept : CertificateDecisionReject;
         }
         catch (Exception ex)

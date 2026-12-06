@@ -24,5 +24,13 @@
         <ProjectReference Include="..\CxShell.csproj" />
     </ItemGroup>
 
+    <!-- View models build SQLite-backed stores on construction, and the shared
+         stores resolve the machine-wide %APPDATA% path for a non-portable host.
+         Shipping the portable marker keeps the suite inside its own output
+         directory instead of opening (or writing) the developer's real data. -->
+    <ItemGroup>
+        <None Include="data\.portable" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <Import Project="..\native\CxPtyBridge\CxPtyBridge.targets" />
 </Project>

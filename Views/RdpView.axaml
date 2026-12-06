@@ -118,6 +118,7 @@
                            TextWrapping="Wrap"
                            Foreground="{atom:SharedTokenResource ColorText}"/>
                 <ProgressBar IsIndeterminate="True"
+                             IsVisible="{Binding IsDesktopLoadingProgressVisible}"
                              Height="3"
                              MinWidth="240"
                              Margin="0,8,0,0"/>

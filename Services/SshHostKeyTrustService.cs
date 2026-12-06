@@ -28,9 +28,15 @@ public sealed class SshHostKeyTrustService
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _endpointLocks = new(StringComparer.OrdinalIgnoreCase);
     private ApplicationSettings _settings = new();
 
-    public static SshHostKeyTrustService Shared { get; } = new(
+    // Lazy on purpose: constructing the store performs SQLite I/O, so an eager
+    // static initializer would turn an unwritable app data directory into a
+    // process-wide TypeInitializationException for code that only reads static
+    // members of this type.
+    private static readonly Lazy<SshHostKeyTrustService> SharedInstance = new(() => new(
         Path.Combine(SessionStorageService.GetStorageDirectory(), "known_hosts.json"),
-        new SshHostKeyPromptService());
+        new SshHostKeyPromptService()));
+
+    public static SshHostKeyTrustService Shared => SharedInstance.Value;
 
     public SshHostKeyTrustService(string storagePath, ISshHostKeyPrompt prompt)
     {

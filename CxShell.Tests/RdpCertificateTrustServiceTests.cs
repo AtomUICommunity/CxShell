@@ -49,7 +49,7 @@ public sealed class RdpCertificateTrustServiceTests
     }
 
     [Fact]
-    public void ChangedFingerprint_IsBlockedWithoutPromptByDefault()
+    public void ChangedFingerprint_IsBlockedWithoutPromptWhenBlockingIsEnabled()
     {
         var path = CreateTempPath();
         try
@@ -58,10 +58,98 @@ public sealed class RdpCertificateTrustServiceTests
             Assert.True(service.IsTrusted(CreateObservation("original")));
 
             var changedPrompt = new StubPrompt(RdpCertificateDecision.TrustPermanently);
-            var changedService = CreateService(path, changedPrompt);
+            var changedService = CreateService(path, changedPrompt, blockChanged: true);
             Assert.False(changedService.IsTrusted(CreateObservation("rotated")));
             Assert.Equal(0, changedPrompt.CallCount);
             Assert.Equal("original", Assert.Single(changedService.GetKnownCertificates()).Fingerprint);
+        }
+        finally
+        {
+            DeleteTempPath(path);
+        }
+    }
+
+    [Fact]
+    public void ChangedFingerprint_PromptsByDefault()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            Assert.False(new ApplicationSettings().BlockChangedRdpCertificates);
+
+            var service = CreateService(path, new StubPrompt(RdpCertificateDecision.TrustPermanently));
+            Assert.True(service.IsTrusted(CreateObservation("original")));
+
+            var changedPrompt = new StubPrompt(RdpCertificateDecision.TrustPermanently);
+            var changedService = CreateService(path, changedPrompt, blockChanged: new ApplicationSettings().BlockChangedRdpCertificates);
+            Assert.True(changedService.IsTrusted(CreateObservation("rotated")));
+            Assert.Equal(1, changedPrompt.CallCount);
+            Assert.Equal(RdpCertificateVerification.Changed, changedPrompt.LastRequest?.Verification);
+            Assert.Equal("original", changedPrompt.LastRequest?.PreviousFingerprint);
+        }
+        finally
+        {
+            DeleteTempPath(path);
+        }
+    }
+
+    [Fact]
+    public void ChangedFingerprint_ReportsBlockedByPolicy()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            Assert.True(CreateService(path, new StubPrompt(RdpCertificateDecision.TrustPermanently))
+                .IsTrusted(CreateObservation("original")));
+
+            var blockedPrompt = new StubPrompt(RdpCertificateDecision.TrustPermanently);
+            var service = CreateService(path, blockedPrompt, blockChanged: true);
+
+            Assert.False(service.IsTrusted(CreateObservation("rotated"), false, out var reason));
+            Assert.Equal(RdpCertificateRejectionReason.ChangedBlockedByPolicy, reason);
+            Assert.Equal(0, blockedPrompt.CallCount);
+        }
+        finally
+        {
+            DeleteTempPath(path);
+        }
+    }
+
+    [Fact]
+    public void DeclinedPrompt_ReportsDeclined()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            Assert.True(CreateService(path, new StubPrompt(RdpCertificateDecision.TrustPermanently))
+                .IsTrusted(CreateObservation("original")));
+
+            var declinedPrompt = new StubPrompt(RdpCertificateDecision.Reject);
+            var service = CreateService(path, declinedPrompt, blockChanged: false);
+
+            Assert.False(service.IsTrusted(CreateObservation("rotated"), false, out var reason));
+            Assert.Equal(RdpCertificateRejectionReason.Declined, reason);
+            Assert.Equal(1, declinedPrompt.CallCount);
+        }
+        finally
+        {
+            DeleteTempPath(path);
+        }
+    }
+
+    [Fact]
+    public void TrustedCertificate_ReportsNoRejection()
+    {
+        var path = CreateTempPath();
+        try
+        {
+            Assert.True(CreateService(path, new StubPrompt(RdpCertificateDecision.TrustPermanently))
+                .IsTrusted(CreateObservation("original"), false, out var firstReason));
+            Assert.Equal(RdpCertificateRejectionReason.None, firstReason);
+
+            Assert.True(CreateService(path, new StubPrompt(RdpCertificateDecision.Reject))
+                .IsTrusted(CreateObservation("original"), false, out var repeatedReason));
+            Assert.Equal(RdpCertificateRejectionReason.None, repeatedReason);
         }
         finally
         {
@@ -187,7 +275,7 @@ public sealed class RdpCertificateTrustServiceTests
     private static RdpCertificateTrustService CreateService(
         string path,
         StubPrompt prompt,
-        bool blockChanged = true,
+        bool blockChanged = false,
         bool confirmFirstUse = true)
     {
         var service = new RdpCertificateTrustService(path, prompt);

@@ -30,9 +30,15 @@ public sealed class RdpCertificateTrustService
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _endpointLocks = new(StringComparer.OrdinalIgnoreCase);
     private ApplicationSettings _settings = new();
 
-    public static RdpCertificateTrustService Shared { get; } = new(
+    // Lazy on purpose: a static field initializer here opens the SQLite store, so
+    // any unrelated static access (for example the last-seen write interval) could
+    // fail with a TypeInitializationException when the app data directory is not
+    // writable, and that failure would be cached for the whole process.
+    private static readonly Lazy<RdpCertificateTrustService> SharedInstance = new(() => new(
         Path.Combine(SessionStorageService.GetStorageDirectory(), "rdp_certificates.json"),
-        new RdpCertificatePromptService());
+        new RdpCertificatePromptService()));
+
+    public static RdpCertificateTrustService Shared => SharedInstance.Value;
 
     public RdpCertificateTrustService(string storagePath, IRdpCertificatePrompt prompt)
     {
@@ -77,11 +83,24 @@ public sealed class RdpCertificateTrustService
 
     /// <summary>
     /// Returns true when the connection may proceed. A rejected change is never
-    /// prompted: the operator removes the entry from the trusted list instead,
-    /// which keeps a certificate swap from being rubber-stamped in a hurry.
+    /// prompted while blocking is enabled: the operator removes the entry from
+    /// the trusted list instead, which keeps a certificate swap from being
+    /// rubber-stamped in a hurry.
     /// </summary>
     public bool IsTrusted(RdpCertificateObservation observation, bool automaticallyTrustUnknown = false)
+        => IsTrusted(observation, automaticallyTrustUnknown, out _);
+
+    /// <summary>
+    /// Same decision, plus the reason a rejection happened. The reason is what
+    /// lets the UI say "blocked by settings" instead of showing the generic TLS
+    /// error FreeRDP reports after the handshake is aborted.
+    /// </summary>
+    public bool IsTrusted(
+        RdpCertificateObservation observation,
+        bool automaticallyTrustUnknown,
+        out RdpCertificateRejectionReason rejectionReason)
     {
+        rejectionReason = RdpCertificateRejectionReason.None;
         var normalized = observation with
         {
             Host = NormalizeHost(observation.Host),
@@ -91,7 +110,10 @@ public sealed class RdpCertificateTrustService
             Fingerprint = NormalizeFingerprint(observation.Fingerprint)
         };
         if (string.IsNullOrWhiteSpace(normalized.Host) || string.IsNullOrWhiteSpace(normalized.Fingerprint))
+        {
+            rejectionReason = RdpCertificateRejectionReason.InvalidObservation;
             return false;
+        }
 
         var endpointKey = BuildEndpointKey(normalized.Host, normalized.Port);
         var semaphore = _endpointLocks.GetOrAdd(endpointKey, static _ => new SemaphoreSlim(1, 1));
@@ -117,7 +139,10 @@ public sealed class RdpCertificateTrustService
                 ? RdpCertificateVerification.Unknown
                 : RdpCertificateVerification.Changed;
             if (verification == RdpCertificateVerification.Changed && _settings.BlockChangedRdpCertificates)
+            {
+                rejectionReason = RdpCertificateRejectionReason.ChangedBlockedByPolicy;
                 return false;
+            }
 
             if (verification == RdpCertificateVerification.Unknown &&
                 (automaticallyTrustUnknown || !_settings.ConfirmRdpCertificateOnFirstConnection))
@@ -142,6 +167,7 @@ public sealed class RdpCertificateTrustService
                     TrustPermanently(normalized);
                     return true;
                 default:
+                    rejectionReason = RdpCertificateRejectionReason.Declined;
                     return false;
             }
         }

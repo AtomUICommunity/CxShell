@@ -343,7 +343,9 @@ public class ApplicationSettings
     public bool ConfirmSshHostKeyOnFirstConnection { get; set; } = true;
     public bool BlockChangedSshHostKeys { get; set; } = true;
     public bool ConfirmRdpCertificateOnFirstConnection { get; set; } = true;
-    public bool BlockChangedRdpCertificates { get; set; } = true;
+    // Off by default: a rotated certificate should surface a prompt that shows the old
+    // and new fingerprints, not a connection that silently fails with a spinning loader.
+    public bool BlockChangedRdpCertificates { get; set; }
     public bool RecordTerminalSessions { get; set; }
     private int _recordingRetentionDays = 30;
 

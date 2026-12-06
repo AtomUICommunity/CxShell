@@ -102,11 +102,33 @@ public partial class RdpViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _reconnectStatusText = string.Empty;
 
+    /// <summary>
+    /// Set when the trust store refused a changed certificate because the
+    /// setting asks it to. The handshake then fails as a plain TLS error, so
+    /// the view keeps this flag to explain the cause instead of echoing
+    /// ERRCONNECT_TLS_CONNECT_FAILED.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DesktopLoadingText))]
+    [NotifyPropertyChangedFor(nameof(IsDesktopLoadingProgressVisible))]
+    private bool _isCertificateBlocked;
+
+    private string? _desktopLoadingOverride;
+
     public bool IsConnectionOverlayVisible => IsReconnecting || IsConnectionLost;
     public bool IsCancelRetryVisible => IsReconnecting;
     public string ReconnectLabel => Text("Rdp.Reconnect.Button");
     public string CancelRetryLabel => Text("Rdp.Reconnect.StopRetrying");
-    public string DesktopLoadingText => Text("Rdp.LoadingDesktop");
+
+    /// <summary>
+    /// Normally the localized "loading" line; swapped for the blocked-certificate
+    /// explanation, because the loading overlay would otherwise spin forever
+    /// after a rejected certificate with no first frame ever arriving.
+    /// </summary>
+    public string DesktopLoadingText => _desktopLoadingOverride ?? Text("Rdp.LoadingDesktop");
+
+    /// <summary>Hides the indeterminate bar once the overlay shows an error.</summary>
+    public bool IsDesktopLoadingProgressVisible => !IsCertificateBlocked;
 
     private static string Text(string key) => LocalizationService.Shared.Text(key);
 
@@ -133,6 +155,7 @@ public partial class RdpViewModel : ObservableObject, IDisposable
         _client.ClipboardImageReceived += OnClipboardImageReceived;
         _client.ClipboardFilesReceived += OnClipboardFilesReceived;
         _client.PointerShapeChanged += OnPointerShapeChanged;
+        _client.CertificateBlocked += args => Dispatcher.UIThread.Post(() => OnCertificateBlocked(args));
         LocalizationService.Shared.LanguageChanged += OnLanguageChanged;
         _client.Disconnected += () => Dispatcher.UIThread.Post(() =>
         {
@@ -171,6 +194,7 @@ public partial class RdpViewModel : ObservableObject, IDisposable
 
         _started = true;
         IsDesktopLoading = true;
+        ClearCertificateBlocked();
         StatusText = "Starting RDP bridge...";
         StartConnectWatchdog();
 
@@ -263,6 +287,30 @@ public partial class RdpViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// The trust store refused a changed certificate because the setting asks it
+    /// to. Show the reason right away: the bridge keeps trying the remaining
+    /// security profiles and every one of them fails the same way, so the tab
+    /// would otherwise spin until the connect watchdog fires.
+    /// </summary>
+    private void OnCertificateBlocked(RdpCertificateBlockedEventArgs args)
+    {
+        IsCertificateBlocked = true;
+        _desktopLoadingOverride = Text("Rdp.CertificateBlocked.Hint");
+        OnPropertyChanged(nameof(DesktopLoadingText));
+        StatusText = Text("Rdp.CertificateBlocked");
+    }
+
+    private void ClearCertificateBlocked()
+    {
+        if (!IsCertificateBlocked && _desktopLoadingOverride == null)
+            return;
+
+        IsCertificateBlocked = false;
+        _desktopLoadingOverride = null;
+        OnPropertyChanged(nameof(DesktopLoadingText));
+    }
+
+    /// <summary>
     /// Surfaces a failed (re)connect. Once the view has shown a live session, a
     /// failure also raises the overlay so the Reconnect button stays reachable.
     /// </summary>
@@ -270,6 +318,10 @@ public partial class RdpViewModel : ObservableObject, IDisposable
     {
         CancelConnectWatchdog();
         _started = false;
+        // A blocked certificate is the real cause; the bridge only reports a
+        // generic TLS failure after the handshake is aborted.
+        if (IsCertificateBlocked)
+            message = Text("Rdp.CertificateBlocked");
         StatusText = message;
 
         if (!_hadSession)
@@ -306,6 +358,7 @@ public partial class RdpViewModel : ObservableObject, IDisposable
 
             case RdpReconnectPhase.Reconnected:
                 CancelConnectWatchdog();
+                ClearCertificateBlocked();
                 _reconnectPhase = RdpReconnectPhase.None;
                 _reconnectAttempt = 0;
                 IsReconnecting = false;
@@ -368,6 +421,7 @@ public partial class RdpViewModel : ObservableObject, IDisposable
             string.Equals(message, "RDP connected", StringComparison.OrdinalIgnoreCase))
         {
             CancelConnectWatchdog();
+            ClearCertificateBlocked();
             IsConnected = true;
             _lastMonitorLayoutSignature = null;
             _started = true;
@@ -404,6 +458,13 @@ public partial class RdpViewModel : ObservableObject, IDisposable
         RefreshReconnectText();
         OnPropertyChanged(nameof(ReconnectLabel));
         OnPropertyChanged(nameof(CancelRetryLabel));
+
+        if (IsCertificateBlocked)
+        {
+            _desktopLoadingOverride = Text("Rdp.CertificateBlocked.Hint");
+            StatusText = Text("Rdp.CertificateBlocked");
+        }
+
         OnPropertyChanged(nameof(DesktopLoadingText));
     });
 
