@@ -6,9 +6,9 @@
              x:DataType="vm:UpdateProgressViewModel"
              Title="{Binding Title}"
              Width="420"
-             Height="210"
+             Height="240"
              MinWidth="380"
-             MinHeight="190"
+             MinHeight="200"
              CanResize="False"
              WindowStartupLocation="CenterOwner"
              Background="{atom:SharedTokenResource ColorBgLayout}">
@@ -17,7 +17,11 @@
             BorderBrush="{atom:SharedTokenResource ColorSplit}"
             BorderThickness="1"
             Padding="18">
-        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+        <!-- The percentage row is Auto on purpose: as a star row it contributed
+             nothing to the window's measured height on macOS, so the window came
+             out one line short and the text was clipped. The spare space lives in
+             the empty star row between the percentage and the buttons. -->
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="10">
             <TextBlock Text="{Binding StatusText}"
                        FontWeight="SemiBold"
                        Foreground="{atom:SharedTokenResource ColorText}"/>
@@ -38,11 +42,13 @@
 
             <TextBlock Grid.Row="3"
                        Text="{Binding ProgressText}"
+                       MinHeight="16"
                        HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
                        FontSize="12"
                        Foreground="{atom:SharedTokenResource ColorTextTertiary}"/>
 
-            <StackPanel Grid.Row="4"
+            <StackPanel Grid.Row="5"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right"
                         Spacing="8">
