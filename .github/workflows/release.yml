@@ -900,22 +900,14 @@ jobs:
           notes="$(cat <<'EOF'
           ## What's Changed
 
-          ### The session manager follows the window
+          ### The update dialog keeps its percentage on macOS
 
-          - The session list no longer sits in a fixed 760-pixel column. The toolbar, table and footer stretch with the window, and the host and user name columns take the extra width (1.5 : 1) instead of leaving a blank strip on the right.
+          - The progress percentage sits in a content-sized row now instead of a star row. A star row contributes nothing when the window is measured, so macOS sized the window one line short and clipped the text under the progress bar; the extra space moved to an empty star row above the buttons and the default window is taller on both platforms.
 
-          ### A clear answer when an RDP certificate changes
+          ### A detached window is a one-way move again
 
-          - When the "block changed RDP certificates" option stops a connection, the session now says so: the status bar turns red with a matching message, the desktop shows an explanation instead of sitting on "connecting", and the progress bar disappears.
-          - That option now starts unchecked, so a server that rotates its certificate connects normally and the new fingerprint is recorded. Turn it back on in the session settings to restore the strict behaviour.
-
-          ### The single instance lock recovers itself
-
-          - If the lock file cannot be written (a stale handle or a file scanner holding it), the app now reclaims the path and falls back to the temp directory instead of refusing to start with "CxShell is already running".
-
-          ### Dependencies
-
-          - AtomUI 6.3.0 → 6.3.2. The interaction effect switch is now `IsInteractionEffectEnabled`, and the Alibaba Sans font ships as its own package (`AtomUI.Fonts.AlibabaSans`).
+          - Dragging a split-out window back onto the main tab strip only ever worked on Windows. A native title-bar drag keeps the message pump alive there so the window position and left button can be polled, while macOS runs a synchronous drag tracking loop and Linux hands the move to the window manager, so the same gesture silently did nothing on those platforms. The poller, its cursor P/Invokes and the main-window drop hit testing are gone rather than shipping an affordance that works on one platform out of three.
+          - Detaching a tab is unchanged (right-click "move to new window", or tear the tab out). Closing a detached window still ends that session.
           EOF
           )"
 
