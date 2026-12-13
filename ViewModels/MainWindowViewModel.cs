@@ -3036,26 +3036,6 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Puts a tab that was detached into its own window back into this window,
-    /// restoring the bookkeeping <see cref="DetachTab"/> unwound. The tab keeps
-    /// its terminal buffer and connections, so nothing reconnects.
-    /// </summary>
-    /// <returns><c>true</c> when the tab was added back.</returns>
-    public bool AttachTab(TerminalTabViewModel tab)
-    {
-        if (tab == null || tab.IsDisposed || Tabs.Contains(tab))
-            return false;
-
-        tab.PropertyChanged += OnTerminalTabPropertyChanged;
-        AddTabToActiveGroup(tab);
-        SelectedTab = tab;
-        tab.Terminal.PropertyChanged += OnActiveTerminalPropertyChanged;
-
-        UpdateStatusBar();
-        return true;
-    }
-
-    /// <summary>
     /// Releases a tab that was moved to its own window. It no longer lives in
     /// <see cref="Tabs"/>, so <see cref="CloseTab"/> would ignore it, but the
     /// audit trail and agent session bookkeeping still need to hear about the

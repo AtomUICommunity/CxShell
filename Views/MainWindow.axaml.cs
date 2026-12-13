@@ -54,7 +54,6 @@ public partial class MainWindow : AtomWindow
     private const double AgentSplitterHitSlop = 5;
     private const double TabTearOutVerticalMargin = 36;
     private const double TabTearOutDragThreshold = 8;
-    private const double TabDropHitSlop = 10;
     private TerminalTabViewModel? _tearOutTab;
     private TabStrip? _tearOutStrip;
     private Point _tearOutStart;
@@ -1189,98 +1188,7 @@ public partial class MainWindow : AtomWindow
         if (!vm.DetachTab(tab))
             return;
 
-        DetachedTabWindow.ShowFor(tab, vm.CloseDetachedTab, position, TryReattachDetachedTab);
-    }
-
-    /// <summary>
-    /// Accepts a detached tab that was dropped on this window. Only the tab bar
-    /// counts as a drop target, so dragging a detached window across the main
-    /// window by accident leaves it detached.
-    /// </summary>
-    private bool TryReattachDetachedTab(TerminalTabViewModel tab, PixelPoint screenPoint)
-    {
-        if (DataContext is not MainWindowViewModel vm ||
-            tab == null ||
-            tab.IsDisposed ||
-            !IsScreenPointOverTabBar(screenPoint))
-        {
-            return false;
-        }
-
-        if (!vm.AttachTab(tab))
-            return false;
-
-        Activate();
-        return true;
-    }
-
-    private bool IsScreenPointOverTabBar(PixelPoint screenPoint)
-    {
-        if (!IsVisible || WindowState == Avalonia.Controls.WindowState.Minimized)
-            return false;
-
-        var foundStrip = false;
-        foreach (var visual in this.GetVisualDescendants())
-        {
-            // Only the workspace tab strips count; the quick-session strip in
-            // the sidebar is a session list, not a drop target for tabs.
-            if (visual is not Avalonia.Controls.Control control ||
-                control is not (AtomUI.Desktop.Controls.TabStrip or AtomUI.Desktop.Controls.CardTabStrip) ||
-                !control.Classes.Contains("session-tab-strip") ||
-                !control.IsEffectivelyVisible ||
-                control.Bounds.Width <= 0 ||
-                control.Bounds.Height <= 0)
-            {
-                continue;
-            }
-
-            foundStrip = true;
-            if (IsPointInside(control, screenPoint))
-                return true;
-        }
-
-        if (foundStrip)
-            return false;
-
-        // With no tabs left the header row is hidden, but the strip position is
-        // still where a user expects to drop; use a band at the top instead.
-        var bandTopLeft = ToScreenPoint(new Point(0, 0));
-        var bandBottomRight = ToScreenPoint(new Point(Bounds.Width, 44));
-        return screenPoint.X >= bandTopLeft.X &&
-               screenPoint.X <= bandBottomRight.X &&
-               screenPoint.Y >= bandTopLeft.Y &&
-               screenPoint.Y <= bandBottomRight.Y;
-    }
-
-    /// <summary>
-    /// Avalonia 12 exposes screen coordinates only through the platform
-    /// implementation, which the compile-time Avalonia reference here does not
-    /// surface, so the window origin plus a DIP offset scaled by
-    /// <see cref="TopLevel.RenderScaling"/> reproduces the same mapping.
-    /// </summary>
-    private PixelPoint ToScreenPoint(Point pointInWindow)
-    {
-        var scaling = RenderScaling <= 0 ? 1 : RenderScaling;
-        return new PixelPoint(
-            Position.X + (int)Math.Round(pointInWindow.X * scaling),
-            Position.Y + (int)Math.Round(pointInWindow.Y * scaling));
-    }
-
-    private bool IsPointInside(Avalonia.Controls.Control control, PixelPoint screenPoint)
-    {
-        var topLeft = control.TranslatePoint(new Point(0, 0), this);
-        var bottomRight = control.TranslatePoint(
-            new Point(control.Bounds.Width, control.Bounds.Height),
-            this);
-        if (topLeft == null || bottomRight == null)
-            return false;
-
-        var screenTopLeft = ToScreenPoint(topLeft.Value);
-        var screenBottomRight = ToScreenPoint(bottomRight.Value);
-        return screenPoint.X >= screenTopLeft.X - TabDropHitSlop &&
-               screenPoint.X <= screenBottomRight.X + TabDropHitSlop &&
-               screenPoint.Y >= screenTopLeft.Y - TabDropHitSlop &&
-               screenPoint.Y <= screenBottomRight.Y + TabDropHitSlop;
+        DetachedTabWindow.ShowFor(tab, vm.CloseDetachedTab, position);
     }
 
     private PixelPoint? ResolveDetachedWindowPosition(Point anchorInWindow)

@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 using CxShell.ViewModels;
 
 namespace CxShell.Views;
@@ -22,11 +20,6 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
     private readonly KeepTaskbarFullScreen _keepTaskbarFullScreen;
     private TerminalTabViewModel? _tab;
     private Action<TerminalTabViewModel>? _closeTab;
-    private Func<TerminalTabViewModel, PixelPoint, bool>? _reattach;
-    private DispatcherTimer? _dragWatchTimer;
-    private PixelPoint _lastPosition;
-    private bool _hasLastPosition;
-    private bool _dragMoved;
     private WindowState _windowStateBeforeFullScreen = WindowState.Normal;
     private bool _restoreFullScreenAfterMinimize;
     private bool _restoreKeepTaskbarAfterMinimize;
@@ -52,9 +45,6 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
             DetachedRdpView.ToggleMultiMonitorPopup(anchor, PlacementMode.Bottom, FullScreenConnectionBar.SetExternalPopupOpen);
         PropertyChanged += OnWindowPropertyChanged;
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
-        _dragWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-        _dragWatchTimer.Tick += OnDragWatchTick;
-        _dragWatchTimer.Start();
     }
 
     public DetachedTabWindow(TerminalTabViewModel tab, Action<TerminalTabViewModel>? closeTab = null)
@@ -104,17 +94,14 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
 
     /// <summary>
     /// Shows <paramref name="tab"/> in a new window. <paramref name="closeTab"/>
-    /// runs when the user closes the window, and <paramref name="reattach"/> is
-    /// asked whether a drop at a screen point should hand the tab back to the
-    /// main window; returning <c>false</c> keeps the window detached.
+    /// runs when the user closes the window, which releases the session.
     /// </summary>
     public static DetachedTabWindow ShowFor(
         TerminalTabViewModel tab,
         Action<TerminalTabViewModel>? closeTab = null,
-        PixelPoint? position = null,
-        Func<TerminalTabViewModel, PixelPoint, bool>? reattach = null)
+        PixelPoint? position = null)
     {
-        var window = new DetachedTabWindow(tab, closeTab) { _reattach = reattach };
+        var window = new DetachedTabWindow(tab, closeTab);
         OpenWindows.Add(window);
 
         if (position != null)
@@ -142,7 +129,6 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        StopDragWatch();
         OpenWindows.Remove(this);
         DisposeTab();
     }
@@ -436,105 +422,4 @@ public partial class DetachedTabWindow : AtomUI.Desktop.Controls.Window
         _keepTaskbarFullScreen.RestoreTitleBar();
     }
 
-    /// <summary>
-    /// A native title-bar drag moves the window without delivering pointer
-    /// events, so the position is polled: once the window has moved and the
-    /// left button is released, the drop point decides whether the tab goes
-    /// back to the main window. Releasing anywhere else leaves it detached.
-    /// </summary>
-    private void OnDragWatchTick(object? sender, EventArgs e)
-    {
-        if (_disposed || _tab == null || _reattach == null || !OperatingSystem.IsWindows())
-            return;
-
-        if (!IsVisible ||
-            WindowState != WindowState.Normal ||
-            _keepTaskbarFullScreen.IsActive)
-        {
-            _hasLastPosition = false;
-            _dragMoved = false;
-            return;
-        }
-
-        var position = Position;
-        if (!_hasLastPosition)
-        {
-            _lastPosition = position;
-            _hasLastPosition = true;
-            return;
-        }
-
-        if (position != _lastPosition)
-        {
-            _lastPosition = position;
-            _dragMoved = true;
-            return;
-        }
-
-        if (!_dragMoved || IsLeftMouseButtonDown())
-            return;
-
-        // The window was moved and the button is now up: this is the drop.
-        _dragMoved = false;
-        TryReattachAtCursor();
-    }
-
-    private void StopDragWatch()
-    {
-        _dragWatchTimer?.Stop();
-    }
-
-    private void TryReattachAtCursor()
-    {
-        var tab = _tab;
-        var reattach = _reattach;
-        if (tab == null || reattach == null || !TryGetCursorPosition(out var cursor))
-            return;
-
-        if (!reattach(tab, cursor))
-            return;
-
-        // The main window owns the tab now. Close this window without letting
-        // the close path dispose the session.
-        if (_tab?.IsRdpSession == true)
-            DetachedRdpView.ResetToSingleMonitor();
-        _reattach = null;
-        _closeTab = null;
-        _tab = null;
-        DataContext = null;
-        _disposed = true;
-        Close();
-    }
-
-    private const int VkLeftButton = 0x01;
-
-    private static bool IsLeftMouseButtonDown()
-    {
-        return (GetAsyncKeyState(VkLeftButton) & 0x8000) != 0;
-    }
-
-    private static bool TryGetCursorPosition(out PixelPoint position)
-    {
-        if (GetCursorPos(out var point))
-        {
-            position = new PixelPoint(point.X, point.Y);
-            return true;
-        }
-
-        position = default;
-        return false;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int vKey);
-
-    [DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out NativePoint point);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativePoint
-    {
-        public int X;
-        public int Y;
-    }
 }
