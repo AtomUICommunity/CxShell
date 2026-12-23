@@ -86,6 +86,12 @@ struct RemoteClipboardFileEntry
     uint64_t expected_size = 0;
     uint64_t received_bytes = 0;
     bool size_known = false;
+    // MS-RDPECLIP 3.1.5.4.5 treats knowledge of the file size as a
+    // prerequisite for FILECONTENTS_RANGE, and rdpclip tracks the file
+    // stream per streamId: always open each file with a FILECONTENTS_SIZE
+    // request before reading ranges, mirroring mstsc and FreeRDP's FUSE
+    // clients (client/common/client_cliprdr_file.c).
+    bool size_requested = false;
 };
 
 constexpr uint32_t CX_CLIPRDR_FORMAT_PNG = 0xC001u;
@@ -213,6 +219,15 @@ struct CxRdpSession
     size_t remote_file_download_index = 0;
     uint32_t remote_file_stream_id = 1;
     bool remote_file_requesting_size = false;
+    // Server clipboard capabilities (generalFlags) and the lock we hold on
+    // the SERVER's clipboard data while downloading remote files. rdpclip
+    // fails FILECONTENTS requests that do not reference a clipDataId when
+    // both sides negotiated CB_CAN_LOCK_CLIPDATA, so mirror mstsc: lock the
+    // remote file list before pulling it and reference the id everywhere.
+    uint32_t server_clipboard_flags = 0;
+    uint32_t remote_clip_data_id = 0;
+    bool remote_clip_data_locked = false;
+    uint32_t next_remote_clip_data_id = 1;
     int last_upload_progress_pct = -1;
     int last_download_progress_pct = -1;
 
@@ -849,6 +864,63 @@ bool parse_file_group_descriptor_w(
     return !outFiles.empty();
 }
 
+// Lock the SERVER's clipboard data before pulling file descriptors/contents
+// from it. rdpclip answers clipDataId-less FILECONTENTS requests with
+// CB_RESPONSE_FAIL once both sides negotiated CB_CAN_LOCK_CLIPDATA, so the
+// download must reference a lock, exactly like mstsc and FreeRDP's FUSE
+// clients do (client/common/client_cliprdr_file.c: clip_data_entry_new).
+void lock_remote_clip_data(CliprdrClientContext* cliprdr, CxRdpSession* session)
+{
+    if (!cliprdr || !cliprdr->ClientLockClipboardData || !session)
+        return;
+
+    uint32_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(session->clipboard_mutex);
+        if (session->remote_clip_data_locked)
+            return;
+        if ((session->server_clipboard_flags & CB_CAN_LOCK_CLIPDATA) == 0)
+            return;
+        id = session->next_remote_clip_data_id++;
+        if (id == 0)
+            id = session->next_remote_clip_data_id++;
+        session->remote_clip_data_id = id;
+        session->remote_clip_data_locked = true;
+    }
+
+    CLIPRDR_LOCK_CLIPBOARD_DATA lockData{};
+    lockData.common.msgType = CB_LOCK_CLIPDATA;
+    lockData.clipDataId = id;
+    const UINT rc = cliprdr->ClientLockClipboardData(cliprdr, &lockData);
+    if (rc != CHANNEL_RC_OK)
+    {
+        std::lock_guard<std::mutex> lock(session->clipboard_mutex);
+        session->remote_clip_data_locked = false;
+        session->remote_clip_data_id = 0;
+    }
+}
+
+void unlock_remote_clip_data(CliprdrClientContext* cliprdr, CxRdpSession* session)
+{
+    if (!cliprdr || !cliprdr->ClientUnlockClipboardData || !session)
+        return;
+
+    uint32_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(session->clipboard_mutex);
+        if (!session->remote_clip_data_locked)
+            return;
+        id = session->remote_clip_data_id;
+        session->remote_clip_data_locked = false;
+        session->remote_clip_data_id = 0;
+    }
+
+    CLIPRDR_UNLOCK_CLIPBOARD_DATA unlockData{};
+    unlockData.common.msgType = CB_UNLOCK_CLIPDATA;
+    unlockData.clipDataId = id;
+    cliprdr->ClientUnlockClipboardData(cliprdr, &unlockData);
+}
+
 UINT request_next_remote_file_chunk(CliprdrClientContext* cliprdr, CxRdpSession* session)
 {
     if (!cliprdr || !session || !cliprdr->ClientFileContentsRequest)
@@ -856,6 +928,7 @@ UINT request_next_remote_file_chunk(CliprdrClientContext* cliprdr, CxRdpSession*
 
     CLIPRDR_FILE_CONTENTS_REQUEST req{};
     bool hasWork = false;
+    bool shouldUnlock = false;
     std::vector<std::string> completedPaths;
 
     {
@@ -886,10 +959,15 @@ UINT request_next_remote_file_chunk(CliprdrClientContext* cliprdr, CxRdpSession*
             req.common.msgType = CB_FILECONTENTS_REQUEST;
             req.streamId = ++session->remote_file_stream_id;
             req.listIndex = entry.remote_index;
-            if (!entry.size_known)
+            if (!entry.size_requested)
             {
+                // Always open the remote file stream with a FILECONTENTS_SIZE
+                // request first: MS-RDPECLIP 3.1.5.4.5 calls the size a
+                // prerequisite for the contents, and rdpclip associates the
+                // server-side file handle with the streamId it first sees.
                 req.dwFlags = FILECONTENTS_SIZE;
                 req.cbRequested = 8;
+                entry.size_requested = true;
                 session->remote_file_requesting_size = true;
             }
             else
@@ -901,6 +979,11 @@ UINT request_next_remote_file_chunk(CliprdrClientContext* cliprdr, CxRdpSession*
                 req.cbRequested = static_cast<UINT32>(remaining < CX_CLIPRDR_FILE_CHUNK_SIZE ? remaining : CX_CLIPRDR_FILE_CHUNK_SIZE);
                 session->remote_file_requesting_size = false;
             }
+            if (session->remote_clip_data_locked)
+            {
+                req.haveClipDataId = TRUE;
+                req.clipDataId = session->remote_clip_data_id;
+            }
             hasWork = true;
             break;
         }
@@ -910,11 +993,15 @@ UINT request_next_remote_file_chunk(CliprdrClientContext* cliprdr, CxRdpSession*
             completedPaths = session->remote_clipboard_top_level_paths;
             session->remote_clipboard_top_level_paths.clear();
             session->remote_clipboard_files.clear();
+            shouldUnlock = session->remote_clip_data_locked;
         }
     }
 
     if (hasWork)
         return cliprdr->ClientFileContentsRequest(cliprdr, &req);
+
+    if (shouldUnlock)
+        unlock_remote_clip_data(cliprdr, session);
 
     if (!completedPaths.empty())
     {
@@ -2062,9 +2149,11 @@ UINT cx_cliprdr_server_capabilities(CliprdrClientContext* cliprdr, const CLIPRDR
     {
         std::ostringstream message;
         message << "RDP clipboard server capabilities received.";
+        uint32_t serverFlags = 0;
         if (capabilities && capabilities->cCapabilitiesSets > 0 && capabilities->capabilitySets)
         {
             const auto* general = reinterpret_cast<const CLIPRDR_GENERAL_CAPABILITY_SET*>(capabilities->capabilitySets);
+            serverFlags = general->generalFlags;
             message << " flags=0x" << std::hex << general->generalFlags;
         }
         notify_status(session, message.str().c_str());
@@ -2072,6 +2161,7 @@ UINT cx_cliprdr_server_capabilities(CliprdrClientContext* cliprdr, const CLIPRDR
         {
             std::lock_guard<std::mutex> lock(session->clipboard_mutex);
             session->client_capabilities_sent = false;
+            session->server_clipboard_flags = serverFlags;
         }
     }
 
@@ -2170,7 +2260,20 @@ UINT cx_cliprdr_server_format_list(CliprdrClientContext* cliprdr, const CLIPRDR_
     {
         if (session && formatList->numFormats == 0)
             notify_clipboard_text(session, "");
+        if (session)
+            unlock_remote_clip_data(cliprdr, session);
         return CHANNEL_RC_OK;
+    }
+
+    // Lock the server's file list before pulling descriptors so the later
+    // FILECONTENTS requests can reference the clipDataId (rdpclip requires
+    // it once CB_CAN_LOCK_CLIPDATA was negotiated by both sides).
+    if (session)
+    {
+        if (requestedFiles)
+            lock_remote_clip_data(cliprdr, session);
+        else
+            unlock_remote_clip_data(cliprdr, session);
     }
 
     return send_client_format_data_request(cliprdr, selectedFormat);
@@ -2688,9 +2791,16 @@ UINT cx_cliprdr_server_file_contents_response(
 
     if ((fileContentsResponse->common.msgFlags & CB_RESPONSE_FAIL) != 0)
     {
-        std::lock_guard<std::mutex> lock(session->clipboard_mutex);
-        session->remote_clipboard_files.clear();
-        session->remote_clipboard_top_level_paths.clear();
+        bool wasLocked = false;
+        {
+            std::lock_guard<std::mutex> lock(session->clipboard_mutex);
+            session->remote_clipboard_files.clear();
+            session->remote_clipboard_top_level_paths.clear();
+            wasLocked = session->remote_clip_data_locked;
+        }
+        notify_status(session, "RDP clipboard remote file contents request failed.");
+        if (wasLocked)
+            unlock_remote_clip_data(cliprdr, session);
         return CHANNEL_RC_OK;
     }
 
@@ -2775,6 +2885,8 @@ void initialize_cliprdr(CxRdpSession* session, CliprdrClientContext* cliprdr)
         session->remote_clipboard_top_level_paths.clear();
         session->remote_file_download_index = 0;
         session->remote_file_requesting_size = false;
+        session->remote_clip_data_locked = false;
+        session->remote_clip_data_id = 0;
     }
 
     cliprdr->custom = session;
@@ -2817,6 +2929,8 @@ void uninitialize_cliprdr(CxRdpSession* session, CliprdrClientContext* cliprdr)
         session->remote_clipboard_top_level_paths.clear();
         session->remote_file_download_index = 0;
         session->remote_file_requesting_size = false;
+        session->remote_clip_data_locked = false;
+        session->remote_clip_data_id = 0;
     }
 }
 
@@ -3233,8 +3347,13 @@ BOOL cx_begin_paint(rdpContext* context)
     if (!context || !context->gdi)
         return FALSE;
 
+    // A failed gdi_resize leaves gdi->primary null; FreeRDP only logs a
+    // warning for a FALSE BeginPaint, so guard the whole chain instead of
+    // crashing the decode loop.
     auto* gdi = context->gdi;
-    gdi->primary->hdc->hwnd->invalid->null = TRUE;
+    auto* primary = gdi->primary;
+    if (primary && primary->hdc && primary->hdc->hwnd && primary->hdc->hwnd->invalid)
+        primary->hdc->hwnd->invalid->null = TRUE;
     return TRUE;
 }
 
@@ -3249,16 +3368,27 @@ bool push_frame(rdpContext* context)
     if (!session)
         return false;
 
+    // Publish through the bitmap that OWNS the buffer, never the cached
+    // gdi->primary_buffer. FreeRDP's gdi_init_primary assigns
+    // primary_buffer before its final allocations, and its failure path
+    // frees the bitmap without clearing the cached pointer, so after a
+    // failed gdi_resize the cached value dangles while gdi->primary is
+    // null. The bitmap data can only be freed together with gdi->primary
+    // (gdi_resize nulls it first, gdi_free drops the whole struct), so
+    // validating through the bitmap turns every such state into a skipped
+    // frame instead of an access violation in the host copy loop.
     auto* gdi = context->gdi;
-    if (!gdi->primary_buffer || gdi->width <= 0 || gdi->height <= 0)
+    auto* primary = gdi->primary;
+    if (!primary || !primary->bitmap)
+        return false;
+
+    const auto* source = static_cast<const uint8_t*>(primary->bitmap->data);
+    if (!source || gdi->width <= 0 || gdi->height <= 0)
         return false;
 
     const int width = static_cast<int>(gdi->width);
     const int height = static_cast<int>(gdi->height);
     const int stride = width * 4;
-    const auto* source = static_cast<const uint8_t*>(gdi->primary_buffer);
-    if (!source)
-        return false;
 
     std::lock_guard<std::mutex> lock(session->callback_mutex);
     if (session->frame_callback)
@@ -3400,7 +3530,34 @@ BOOL cx_desktop_resize(rdpContext* context)
         return FALSE;
 
     if (!gdi_resize(context->gdi, width, height))
-        return FALSE;
+    {
+        auto* session = get_session(context);
+        // Destructive failure: gdi_resize freed the old surface but
+        // gdi_init_primary failed, leaving gdi->primary null,
+        // gdi->primary_buffer dangling at the freed bitmap data and
+        // gdi->width/height already at the new size - the next
+        // push_frame would hand freed memory to the host (the access
+        // violation in CopyDirtyRectFromNative seen during resolution
+        // switches). Rebuild the GDI surface in place: the settings
+        // already carry the new size, and the EGFX pipeline must be
+        // re-bound because gfx->custom still references the broken
+        // struct. The abandoned struct leaks its DC - acceptable on this
+        // rare path compared with a dead or crashing session.
+        if (context->gdi->primary != nullptr || !context->instance)
+            return FALSE;
+
+        unbind_gfx_pipeline(session, context);
+        if (session)
+            notify_status(session, "RDP display surface lost; rebuilding GDI surface.");
+        if (!gdi_init(context->instance, PIXEL_FORMAT_BGRA32))
+        {
+            if (session)
+                notify_status(session, "RDP display surface rebuild failed; closing the session.");
+            freerdp_abort_connect(context->instance);
+            return FALSE;
+        }
+        bind_gfx_pipeline(session, context);
+    }
 
     if (auto* session = get_session(context))
     {
