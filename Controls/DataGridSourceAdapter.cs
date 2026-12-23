@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -14,6 +15,10 @@ namespace CxShell.Controls;
 /// </summary>
 public sealed class DataGridSourceAdapter<T> : IDisposable
 {
+    private static readonly string[] NestedKeyPropertyNames = ["Session", "Entry", "Recording"];
+    private static readonly string[] DirectKeyPropertyNames = ["Id", "Key", "FullPath", "Path", "Name"];
+    private static readonly ConcurrentDictionary<Type, KeyPlan> KeyPlans = new();
+    private static readonly ConcurrentDictionary<Type, PropertyInfo?> IdProperties = new();
     private static readonly IComparer<object?> ObjectComparer = Comparer<object?>.Create(CompareValues);
     private readonly IReadOnlyList<T> _items;
     private readonly Dictionary<DataGridRowKey, T> _itemsByKey = new();
@@ -257,28 +262,77 @@ public sealed class DataGridSourceAdapter<T> : IDisposable
         _ => null
     };
 
-    private static string GetStableKeyText(T item)
+    /// <summary>
+    /// Property lookups that produce a row key, resolved once per item type. Row keys are
+    /// rebuilt on every selection query, so scanning the type with reflection per item made
+    /// selection cost grow with the number of properties instead of the number of rows.
+    /// </summary>
+    private sealed class KeyPlan
+    {
+        public required string TypeName { get; init; }
+        public required (string Name, PropertyInfo Property)[] Nested { get; init; }
+        public required (string Name, PropertyInfo Property)[] Direct { get; init; }
+    }
+
+    private static KeyPlan BuildKeyPlan(Type type)
+    {
+        var properties = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetMethod == null || property.GetIndexParameters().Length != 0)
+                continue;
+
+            properties.TryAdd(property.Name, property);
+        }
+
+        return new KeyPlan
+        {
+            TypeName = type.FullName ?? string.Empty,
+            Nested = Collect(NestedKeyPropertyNames),
+            Direct = Collect(DirectKeyPropertyNames)
+        };
+
+        (string, PropertyInfo)[] Collect(string[] names)
+        {
+            var found = new List<(string, PropertyInfo)>(names.Length);
+            foreach (var name in names)
+            {
+                if (properties.TryGetValue(name, out var property))
+                    found.Add((name, property));
+            }
+
+            return found.ToArray();
+        }
+    }
+
+    private string GetStableKeyText(T item)
     {
         if (item == null)
             return "null";
 
-        var type = item.GetType();
-        foreach (var nestedPropertyName in new[] { "Session", "Entry", "Recording" })
+        var plan = KeyPlans.GetOrAdd(item.GetType(), static type => BuildKeyPlan(type));
+        var hash = RuntimeHelpers.GetHashCode(item);
+
+        foreach (var (name, property) in plan.Nested)
         {
-            var nested = type.GetProperty(nestedPropertyName, BindingFlags.Public | BindingFlags.Instance)?.GetValue(item);
-            var nestedId = nested?.GetType().GetProperty("Id", BindingFlags.Public | BindingFlags.Instance)?.GetValue(nested);
-            if (nestedId != null)
-                return $"{type.FullName}:{nestedPropertyName}:{nestedId}:{RuntimeHelpers.GetHashCode(item)}";
+            var nested = property.GetValue(item);
+            if (nested == null)
+                continue;
+
+            var idProperty = IdProperties.GetOrAdd(
+                nested.GetType(),
+                static nestedType => nestedType.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance));
+            if (idProperty?.GetValue(nested) is { } nestedId)
+                return $"{plan.TypeName}:{name}:{nestedId}:{hash}";
         }
 
-        foreach (var propertyName in new[] { "Id", "Key", "FullPath", "Path", "Name" })
+        foreach (var (name, property) in plan.Direct)
         {
-            var property = type.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
-            var value = property?.GetValue(item);
+            var value = property.GetValue(item);
             if (value != null && !string.IsNullOrWhiteSpace(value.ToString()))
-                return $"{type.FullName}:{propertyName}:{value}:{RuntimeHelpers.GetHashCode(item)}";
+                return $"{plan.TypeName}:{name}:{value}:{hash}";
         }
 
-        return $"{type.FullName}:{RuntimeHelpers.GetHashCode(item)}";
+        return $"{plan.TypeName}:{hash}";
     }
 }
